@@ -14,17 +14,20 @@ import {
 import { LessonDraft } from '../types/viva';
 import { PROJECTS_CATALOG } from '../data/projects';
 import { extractContextFromAudioOrText, getProjectConfig } from '../engine/pedagogicalEngine';
+import { extractTextFromUploadedFile } from '../engine/fileReader';
 
 interface StepPreSetupProps {
   draft: LessonDraft;
+  apiKey?: string;
   onUpdate: (patch: Partial<LessonDraft>) => void;
   onNext: () => void;
 }
 
-export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, onUpdate, onNext }) => {
+export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, apiKey, onUpdate, onNext }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [voiceUnsupported, setVoiceUnsupported] = useState(false);
   const [extracted, setExtracted] = useState(false);
+  const [readingFiles, setReadingFiles] = useState(false);
   const [newDeliverable, setNewDeliverable] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -89,25 +92,30 @@ export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, onUpdate, onN
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files) return;
-    Array.from(files).forEach((file) => {
-      const sizeKb = Math.max(1, Math.round(file.size / 1024));
-      onUpdate({
-        attachments: [
-          ...draft.attachments,
-          {
-            id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-            name: file.name,
-            kind: 'documento',
-            sizeLabel: sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
-            extractedSummary: 'Anexo carregado para apoiar o treinamento.',
-          },
-        ],
-      });
-    });
+    if (!files || files.length === 0) return;
+    const fileList = Array.from(files);
     e.target.value = '';
+    setReadingFiles(true);
+    setValidationError(null);
+
+    const added = [...draft.attachments];
+    for (const file of fileList) {
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      const { text, kind } = await extractTextFromUploadedFile(file, apiKey);
+      added.push({
+        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        name: file.name,
+        kind,
+        sizeLabel: sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
+        extractedSummary:
+          text ||
+          'Arquivo anexado (não foi possível extrair texto automaticamente — se preferir, cole um resumo acima).',
+      });
+    }
+    onUpdate({ attachments: added });
+    setReadingFiles(false);
   };
 
   return (
@@ -415,15 +423,17 @@ export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, onUpdate, onN
                 </button>
                 <button
                   type="button"
+                  disabled={readingFiles}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F5] px-3 py-1 text-[11px] font-bold text-[#1A1A1A] transition hover:border-[#C84500] hover:text-[#C84500]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F5] px-3 py-1 text-[11px] font-bold text-[#1A1A1A] transition hover:border-[#C84500] hover:text-[#C84500] disabled:opacity-50"
                 >
                   <Upload className="h-3 w-3" />
-                  Subir arquivo
+                  {readingFiles ? 'Lendo arquivo...' : 'Subir arquivo (PDF, Word, PPT)'}
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
+                  accept=".pdf,.docx,.pptx,.txt,.md,.csv,audio/*,image/*"
                   multiple
                   onChange={handleFileChange}
                   className="hidden"
@@ -462,24 +472,34 @@ export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, onUpdate, onN
 
             {draft.attachments.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {draft.attachments.map((a) => (
-                  <span
-                    key={a.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F5] px-3 py-1 text-xs font-medium"
-                  >
-                    <FileText className="h-3 w-3 text-[#C84500]" />
-                    {a.name}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdate({ attachments: draft.attachments.filter((x) => x.id !== a.id) })
-                      }
-                      className="cursor-pointer text-black/40 hover:text-[#C62828]"
+                {draft.attachments.map((a) => {
+                  const hasRealContent =
+                    a.extractedSummary.length > 60 &&
+                    !a.extractedSummary.startsWith('Arquivo anexado (não foi possível');
+                  return (
+                    <span
+                      key={a.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F5] px-3 py-1 text-xs font-medium"
                     >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
+                      <FileText className="h-3 w-3 text-[#C84500]" />
+                      <span>{a.name}</span>
+                      {hasRealContent && (
+                        <span className="rounded-full bg-[#E8F5E9] px-1.5 py-0.5 text-[10px] font-bold text-[#2E7D32]">
+                          ✓ Lido pela IA
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdate({ attachments: draft.attachments.filter((x) => x.id !== a.id) })
+                        }
+                        className="cursor-pointer text-black/40 hover:text-[#C62828]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>

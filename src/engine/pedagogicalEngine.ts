@@ -948,6 +948,20 @@ export function analyzePhase4PostLesson(
   return { cuts, improvements };
 }
 
+function buildAttachmentsContext(draft: LessonDraft): string {
+  const valid = draft.attachments.filter(
+    (a) =>
+      a.extractedSummary &&
+      a.extractedSummary.length > 40 &&
+      !a.extractedSummary.startsWith('Anexo carregado') &&
+      !a.extractedSummary.startsWith('Arquivo anexado (não foi possível')
+  );
+  if (valid.length === 0) return 'Nenhum arquivo técnico anexado.';
+  return valid
+    .map((a) => `=== CONTEÚDO EXTRAÍDO DO ARQUIVO "${a.name}" ===\n${a.extractedSummary.slice(0, 8000)}`)
+    .join('\n\n');
+}
+
 /**
  * Helper resiliente de chamada ao Gemini (tenta modelos disponíveis automaticamente).
  */
@@ -1003,6 +1017,7 @@ DADOS DO TREINAMENTO:
 - Tema: ${draft.topic || 'Não informado'}
 - Área: ${draft.area || 'Não informada'}
 - Contexto inicial: ${draft.audioTranscript || 'Não informado'}
+- Materiais/arquivos anexados pelo professor: ${buildAttachmentsContext(draft).slice(0, 4000)}
 - Transformação desejada (rascunho do professor): ${draft.romaInitialIntent || 'Não informado'}
 - De onde estão saindo (opcional): ${draft.romaFromState || 'Não informado'}
 - Para onde vão chegar (opcional): ${draft.romaToState || 'Não informado'}
@@ -1054,6 +1069,7 @@ DADOS DO TREINAMENTO:
 - Programa: ${project.shortName} · Modalidade: ${modality}
 - Área: ${draft.area || 'Não informada'} · Tema: ${draft.topic || 'Não informado'}
 - Contexto inicial: ${draft.audioTranscript || 'Não informado'}
+- Conteúdo extraído dos arquivos anexados: ${buildAttachmentsContext(draft).slice(0, 5000)}
 - Destino desejado (ROMA): ${draft.romaRefined || draft.romaInitialIntent || 'Não informado'}
 - Público: ${draft.avatarDemographics || 'Não especificado'}
 - Onde vão aplicar na vida real: ${draft.realApplicationSituations || 'Não informado'}
@@ -1174,6 +1190,8 @@ BRIEFING COMPLETO DO TREINAMENTO:
 - Área: ${draft.area || 'Não informada'}
 - Tema: ${draft.topic || 'Não informado'}
 - Contexto inicial / proposta e estrutura pedida pelo professor: ${draft.audioTranscript || 'Não informado'}
+- CONTEÚDO TÉCNICO REAL EXTRAÍDO DOS ARQUIVOS ANEXADOS (USE COMO FONTE PRINCIPAL DE PROFUNDIDADE E PRECISÃO TÉCNICA):
+${buildAttachmentsContext(draft)}
 - Transformação desejada (bastidor): ${blueprint.refinedRoma}
 - Público real: ${draft.avatarDemographics || 'Não especificado'}
 - Principal reclamação/dor: ${draft.avatarMainComplaint || 'Não informada'}

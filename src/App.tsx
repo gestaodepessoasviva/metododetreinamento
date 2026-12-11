@@ -410,6 +410,7 @@ export default function App() {
           {currentStep === 0 && (
             <StepPreSetup
               draft={draft}
+              apiKey={apiKey}
               onUpdate={updateDraft}
               onNext={() => goToStep(1)}
             />
