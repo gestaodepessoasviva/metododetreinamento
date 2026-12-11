@@ -364,15 +364,8 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
             Você ainda não criou nenhum treinamento
           </h2>
           <p className="mt-1 max-w-md text-xs text-[#66676B]">
-            Comece agora para montar seus slides, plano de aula e roteiro do facilitador no padrão VIVA.
+            Clique em <strong>+ Novo treinamento</strong> acima para montar seus slides, plano de aula e roteiro do facilitador no padrão VIVA.
           </p>
-          <button
-            type="button"
-            onClick={onCreateNew}
-            className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl bg-[#C84500] px-6 font-display text-xs font-bold text-white shadow-sm transition hover:bg-[#A83900]"
-          >
-            <Plus className="h-4 w-4" /> Criar meu primeiro treinamento
-          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-black/15 bg-white/60 px-6 py-12 text-center">
