@@ -1154,44 +1154,19 @@ export async function generateSlidesWithGeminiApi(
     .filter((p) => p.kind === 'aspiracao' && p.text.trim())
     .map((p) => p.text.trim());
 
-  const prompt = `Você é Designer Instrucional e Roteirista de Apresentações da VIVA Eventos.
+  const level = draft.audienceLevel || 'Intermediário';
+  const focus = draft.trainingFocus || 'Comportamental / prática';
+  const attachmentsText = buildAttachmentsContext(draft);
 
-TOM DE VOZ OBRIGATÓRIO (ANTI-ROBÔ / ANTI-IA):
-- Escreva de forma **descontraída, simples, leve e profissional** — como uma pessoa real da VIVA conversando com colegas inteligentes numa sala.
-- Profissional NÃO significa formal nem engessado. Sem cara de palestra de coach nem texto de robô.
-- LISTA NEGRA (NUNCA USE): "no mundo atual", "é fundamental", "potencializar", "alavancar", "jornada transformadora", "desbloquear", "ecossistema", "sinergia", "paradigma", "diante desse cenário", "vale ressaltar", "nesse sentido", "excelência operacional", "elevar o patamar", "virar o jogo" ou excesso de exclamações/emojis.
-
-SUA MISSÃO PRINCIPAL (TUDO 100% SINCRONIZADO E FIEL À PROPOSTA DO PROFESSOR):
-Leia COM MUITA ATENÇÃO o contexto, a estrutura que o professor pediu e a modalidade (${effectiveModality}).
-Você deve criar um pacote COMPLETO e COERENTE onde **Slides + Atividade Prática + Plano de Aula (linha do tempo) + Roteiro de Fala** conversam 100% entre si e respeitam EXATAMENTE a estrutura e a proposta que o professor pediu!
-
-REGRAS INEGOCIÁVEIS:
-1. ESTRUTURA LIVRE E SOB MEDIDA (PROIBIDO SEGUIR MOLDE FIXO!):
-   - Você tem LIBERDADE TOTAL para decidir a sequência, a quantidade (entre 8 e 14 slides) e os layouts que realmente fazem sentido para ESTE tema e ESTE público.
-   - NÃO force um slide de "Antes × Depois / Jeito antigo vs. Jeito VIVA" se o tema não pedir isso!
-   - NÃO force slides artificiais de "Objeções" ou "Erros" se eles ficarem mais naturais diluídos na explicação ou na prática.
-   - Monte a narrativa como um apresentador experiente montaria um PPT real e memorável para esse encontro específico.
-2. RESPEITE A ESTRUTURA E A MODALIDADE (${effectiveModality}): Se o professor explicou no contexto como quer conduzir ou qual estrutura quer seguir, siga à risca. Se for PRESENCIAL, nunca fale de "chat do Google Meet", "câmeras fechadas" ou "salas simultâneas".
-3. PROIBIDO COPIAR O BRIEFING NOS SLIDES: Desenvolva conteúdo didático real, claro e pronto para apresentar — com títulos naturais, explicações concretas e fala completa do apresentador em "speakerNotes".
-4. BASTIDOR NUNCA VAI PARA O PALCO: É PROIBIDO aparecer nos textos dos slides termos internos do método ("ROMA", "Avatar", "Objeção", "Árvore de Objeções", "Gatilho", "Gancho Situacional", "Debriefing", "Radar de Armadilhas", "Frame", "Mantra" ou códigos "ATxx").
-5. SUGESTÃO DE IMAGEM QUANDO AJUDAR: Nos slides onde uma foto, print de tela, fluxograma ou gráfico deixaria o visual muito melhor, preencha o campo opcional "imageSuggestion" descrevendo que imagem o professor pode subir ali (deixe vazio nos slides que funcionam melhor só com texto/estrutura).
-6. ATIVIDADE PRÁTICA SOB MEDIDA (USANDO O BANCO OFICIAL DE METODOLOGIAS ATIVAS VIVA + PRIORIDADE AO PROFESSOR):
-   - Se já houver uma atividade definida/aprovada pelo professor na Etapa 6 (${draft.aiGeneratedActivity ? `Atividade escolhida: ${draft.aiGeneratedActivity.name} — ${draft.aiGeneratedActivity.description}` : 'nenhuma travada ainda'}), MANTENHA E ESPELHE ELA fielmente no Plano de Aula, no Roteiro e no slide da prática!
-   - Caso contrário, leia qualquer sugestão do professor (ex.: World Café, Aquário) ou escolha a melhor do Banco Oficial (AT01–AT42).
-   - Em "activity.deliverable", escreva uma frase limpa e profissional (NUNCA copie comentários soltos do rascunho).
-7. REGRA DE REALIDADE: Nunca invente estatísticas, percentuais, faturamentos ou cases fictícios atribuindo-os como fatos reais da VIVA.
-
-${buildActiveMethodologiesPromptContext()}
-
-BRIEFING COMPLETO DO TREINAMENTO:
-- Programa: ${project.shortName}
-- Modalidade: ${effectiveModality}
-- Duração total prevista: ${effectiveDuration} minutos
-- Área: ${draft.area || 'Não informada'}
-- Tema: ${draft.topic || 'Não informado'}
+  const sharedBriefing = `BRIEFING COMPLETO DO TREINAMENTO:
+- Programa: ${project.shortName} · Modalidade: ${effectiveModality} · Duração total: ${effectiveDuration} min
+- Área: ${draft.area || 'Não informada'} · Tema: ${draft.topic || 'Não informado'}
+- Nível da turma neste assunto: ${level} (${level === 'Iniciante' ? 'explique do zero com modelos e exemplos passo a passo' : level === 'Avançado' ? 'evite o básico, foque em decisões complexas, exceções e aprofundamento prático' : 'vá direto ao ponto prático sem repetir conceitos básicos'})
+- Foco principal do encontro: ${focus}
+- Regra ou detalhe técnico da VIVA que NÃO pode faltar: ${draft.vivaTechnicalRule || 'Nenhuma regra extra informada'}
 - Contexto inicial / proposta e estrutura pedida pelo professor: ${draft.audioTranscript || 'Não informado'}
-- CONTEÚDO TÉCNICO REAL EXTRAÍDO DOS ARQUIVOS ANEXADOS (USE COMO FONTE PRINCIPAL DE PROFUNDIDADE E PRECISÃO TÉCNICA):
-${buildAttachmentsContext(draft)}
+- CONTEÚDO TÉCNICO REAL EXTRAÍDO DOS ARQUIVOS ANEXADOS (FONTE PRINCIPAL DE PROFUNDIDADE):
+${attachmentsText}
 - Transformação desejada (bastidor): ${blueprint.refinedRoma}
 - Público real: ${draft.avatarDemographics || 'Não especificado'}
 - Principal reclamação/dor: ${draft.avatarMainComplaint || 'Não informada'}
@@ -1208,60 +1183,116 @@ ${buildAttachmentsContext(draft)}
 - História real: ${draft.noRealStory ? 'Sem história' : draft.realStory || 'Não informada'}
 - Virada de chave: ${draft.keyShift || 'Não informada'}
 - Onde vão aplicar na vida real: ${draft.realApplicationSituations || 'Não informado'}
-- Desafios escolhidos: ${draft.challengeTypes.join(', ') || 'Não especificado'}
-- Vivências escolhidas: ${draft.practicalExperiences.join(', ') || 'Não especificado'}
-- Interação escolhida: ${draft.interactionModes.join(', ') || 'Não especificado'}
-- Limites/formato escolhidos: ${draft.resourceLimitations.join(', ') || 'Não especificado'}
+- Desafios / Vivências / Interação / Limites: ${[...draft.challengeTypes, ...draft.practicalExperiences, ...draft.interactionModes, ...draft.resourceLimitations].join(', ') || 'Não especificado'}
 - O que o participante faz/testa ao final da prática: ${draft.learningEvidence || 'Não especificado'}
 - Sequência ou horários obrigatórios: ${[draft.mandatorySequence, draft.fixedTimings].filter(Boolean).join(' | ') || 'Nenhum'}
 - Facilitador(es) e orientações especiais: ${draft.facilitators.map((f) => f.name).join(', ') || 'Não informado'} · ${draft.conductionGuidance || 'Nenhuma'}
-- Elementos obrigatórios ou restrições de material: ${[draft.mandatoryElementsNote, draft.materialRestrictions].filter(Boolean).join(' | ') || 'Nenhum'}
+- Elementos obrigatórios ou restrições de material: ${[draft.mandatoryElementsNote, draft.materialRestrictions].filter(Boolean).join(' | ') || 'Nenhum'}`;
 
-Retorne APENAS um JSON válido com esta estrutura exata:
+  // =========================================================================
+  // ETAPA 1 (INVISÍVEL): CÉREBRO PEDAGÓGICO — Plano de Aula + Conteúdo + Atividade
+  // =========================================================================
+  const stage1Prompt = `Você é Designer Instrucional Sênior da VIVA Eventos.
+TOM DE VOZ: Descontraído, simples, leve e profissional (sem corporativês nem clichês de IA como "potencializar", "alavancar", "jornada transformadora", "paradigma").
+
+SUA MISSÃO (ETAPA 1 DE 2):
+Estruturar o PLANO DE AULA, o APROFUNDAMENTO TÉCNICO DO CONTEÚDO e a ATIVIDADE PRÁTICA COMPLETA para este encontro, com total coerência com o nível da turma (${level}), o foco (${focus}), a modalidade (${effectiveModality}) e os arquivos anexados.
+
+REGRAS:
+- Se já houver uma atividade definida pelo professor na Etapa 6 (${draft.aiGeneratedActivity ? `Atividade escolhida: ${draft.aiGeneratedActivity.name} — ${draft.aiGeneratedActivity.description}` : 'nenhuma travada ainda'}), MANTENHA E ENRIQUEÇA ELA; caso contrário, escolha e adapte a melhor do Banco Oficial (AT01–AT42).
+- Se for PRESENCIAL, nunca mencione chat do Google Meet, câmeras fechadas ou salas simultâneas.
+- REGRA DE REALIDADE: Nunca invente estatísticas, percentuais, faturamentos ou cases fictícios atribuindo-os como fatos reais da VIVA.
+
+${buildActiveMethodologiesPromptContext()}
+
+${sharedBriefing}
+
+Retorne APENAS JSON válido:
 {
   "executiveSuggestion": "1 dica leve e prática de condução para o facilitador",
   "firstPracticalAction": "1 frase clara com o próximo passo prático que o participante leva desse encontro",
+  "contentDeepDive": [
+    { "topic": "Bloco ou tópico técnico 1", "keyPoints": ["ponto concreto 1", "ponto concreto 2"], "practicalExample": "exemplo concreto do dia a dia adequado ao nível ${level}" }
+  ],
   "activity": {
-    "name": "ID ATxx — Nome claro da atividade prática criada sob medida para este treinamento",
+    "name": "ID ATxx — Nome claro da atividade prática sob medida",
     "durationMinutes": 35,
-    "description": "Explicação clara em 2 frases de como a atividade funciona na prática (100% coerente com a proposta e modalidade)",
-    "preparation": "O que o professor precisa providenciar antes da aula",
+    "description": "Explicação clara em 2 frases de como a atividade funciona na prática",
+    "preparation": "O que o professor precisa providenciar antes do encontro",
     "participantCommand": "Texto pronto para falar ou projetar explicando a atividade aos participantes",
-    "readyMaterial": "Conteúdo/perguntas/cenário/roteiro pronto da dinâmica para aplicar sem ter que criar nada do zero",
+    "readyMaterial": "Conteúdo/perguntas/cenário/roteiro pronto da dinâmica para aplicar sem criar nada do zero",
     "steps": ["0-5 min: ...", "5-15 min: ...", "15-25 min: ...", "25-35 min: ..."],
-    "deliverable": "O que cada pessoa/grupo entrega, testa ou compartilha ao final",
-    "facilitatorTip": "Principal cuidado do facilitador para manter protagonismo + plano B rápido",
+    "deliverable": "Frase limpa e profissional do que o participante produz/testa ao final",
+    "facilitatorTip": "Principal cuidado para manter protagonismo + adaptação alternativa (plano B)",
     "debriefingQuestions": ["Pergunta 1 para fechar a rodada", "Pergunta 2 para colher aprendizados"]
   },
   "timeline": [
-    { "label": "Nome do bloco 1", "minutes": 10, "blockType": "abertura", "objective": "Objetivo deste bloco", "keyAction": "O que acontece na prática" },
-    { "label": "Nome do bloco 2", "minutes": 30, "blockType": "conteudo", "objective": "Objetivo deste bloco", "keyAction": "O que acontece na prática" },
+    { "label": "Nome do bloco 1", "minutes": 10, "blockType": "abertura", "objective": "Objetivo", "keyAction": "O que acontece na prática" },
+    { "label": "Nome do bloco 2", "minutes": 30, "blockType": "conteudo", "objective": "Objetivo", "keyAction": "O que acontece na prática" },
     { "label": "Nome do bloco 3 (a atividade)", "minutes": 35, "blockType": "atividade", "objective": "Objetivo da prática", "keyAction": "Resumo executável da atividade" },
     { "label": "Nome do bloco 4", "minutes": 15, "blockType": "fechamento", "objective": "Objetivo do fechamento", "keyAction": "Fechamento e próximos passos" }
-  ],
+  ]
+}`;
+
+  const stage1Text = await callGeminiJson(apiKey, stage1Prompt);
+  if (!stage1Text) return null;
+  const stage1 = JSON.parse(stage1Text);
+
+  // =========================================================================
+  // ETAPA 2 (INVISÍVEL): ROTEIRISTA DE PALCO — Slides Apresentáveis + Fala-Guia
+  // =========================================================================
+  const stage2Prompt = `Você é Roteirista de Apresentações Corporativas da VIVA Eventos.
+
+TOM DE VOZ OBRIGATÓRIO (ANTI-ROBÔ / ANTI-IA):
+- Escreva de forma **descontraída, simples, leve e profissional** — como uma pessoa real da VIVA conversando com colegas inteligentes numa sala.
+- LISTA NEGRA (NUNCA USE): "no mundo atual", "é fundamental", "potencializar", "alavancar", "jornada transformadora", "desbloquear", "ecossistema", "sinergia", "paradigma", "diante desse cenário", "vale ressaltar", "nesse sentido", "excelência operacional", "elevar o patamar", "virar o jogo" ou excesso de exclamações/emojis.
+
+SUA MISSÃO (ETAPA 2 DE 2):
+Transformar o Plano de Aula, o Aprofundamento Técnico e a Atividade Prática abaixo em uma apresentação de **10 a 14 slides REALMENTE APRESENTÁVEIS**, prontos para projetar amanhã de manhã, com **fala-guia completa e natural** do facilitador em "speakerNotes".
+
+REGRAS INEGOCIÁVEIS:
+1. ESTRUTURA 100% LIVRE E SOB MEDIDA: Escolha os layouts e a sequência que realmente fazem sentido para este tema. NÃO force "Jeito antigo vs. Jeito VIVA" se o tema não pedir!
+2. BASTIDOR NUNCA VAI PARA O PALCO: PROIBIDO colocar nos slides palavras do método ("ROMA", "Avatar", "Objeção", "Árvore de Objeções", "Gatilho", "Gancho Situacional", "Debriefing", "Radar de Armadilhas", "Frame", "Mantra" ou códigos "ATxx").
+3. SINCRONIA TOTAL: O slide da prática ("layout": "activity") DEVE apresentar exatamente a atividade definida abaixo (incluindo o comando e os passos claros para o participante).
+4. SLIDES LIMPOS (35 a 55 palavras na tela) + FALA COMPLETA E NATURAL EM "speakerNotes" (5 a 8 frases).
+5. SUGESTÃO DE IMAGEM: Preencha "imageSuggestion" nos slides onde uma foto, print ou gráfico enriqueceria o visual.
+6. REGRA DE REALIDADE: Nunca invente estatísticas, percentuais ou cases fictícios como fatos reais da VIVA.
+
+PLANO DE AULA E CONTEÚDO APROFUNDADO (ETAPA 1):
+${JSON.stringify(stage1)}
+
+RESUMO DO CONTEXTO:
+- Programa: ${project.shortName} · Modalidade: ${effectiveModality} · Nível: ${level} · Foco: ${focus}
+- Tema: ${draft.topic || 'Não informado'} · Área: ${draft.area || 'Não informada'}
+- Regra técnica obrigatória VIVA: ${draft.vivaTechnicalRule || 'Nenhuma'}
+- Público: ${draft.avatarDemographics || 'Não especificado'}
+
+Retorne APENAS JSON válido:
+{
   "slides": [
     {
       "number": 1,
       "layout": "cover | hook | roma | contrast | steps | case_or_dilemma | objections | mistakes | activity | action_close",
-      "kicker": "Rótulo curto de palco (ex.: BEM-VINDOS, CONTEXTO, NA PRÁTICA, EXEMPLO, DÚVIDAS COMUNS, MÃO NA MASSA)",
+      "kicker": "Rótulo curto de palco (ex.: BEM-VINDOS, CONTEXTO, NA PRÁTICA, EXEMPLO, MÃO NA MASSA)",
       "title": "Título natural, leve e claro para a plateia",
       "subtitle": "Subtítulo opcional conciso",
-      "bullets": ["opcional: 3 a 4 pontos bem escritos"],
-      "leftColumn": { "heading": "opcional (só no layout contrast)", "items": ["item 1", "item 2"] },
-      "rightColumn": { "heading": "opcional (só no layout contrast)", "items": ["item 1", "item 2"] },
+      "bullets": ["opcional: 3 a 4 pontos concretos e bem escritos"],
+      "leftColumn": { "heading": "opcional (só se layout for contrast)", "items": ["item 1", "item 2"] },
+      "rightColumn": { "heading": "opcional (só se layout for contrast)", "items": ["item 1", "item 2"] },
       "steps": [{ "num": "01", "title": "opcional (layouts steps/activity)", "desc": "explicação prática clara" }],
       "highlightBox": "opcional: frase de destaque ou pergunta leve para a sala",
-      "imageSuggestion": "opcional: se uma foto/print/gráfico enriquecer este slide, descreva em 1 frase curta qual imagem subir aqui",
+      "imageSuggestion": "opcional: sugestão curta de foto/print/gráfico para este slide",
       "visualBadge": "${project.shortName}",
-      "speakerNotes": "Roteiro completo e natural do que o facilitador deve falar neste slide (5 a 7 frases em tom de conversa real, alinhado ao PPT)",
+      "speakerNotes": "Roteiro completo e natural do que o facilitador deve falar neste slide (5 a 8 frases em tom de conversa real)",
       "minutes": 5
     }
   ]
 }`;
 
-  const text = await callGeminiJson(apiKey, prompt);
-  if (!text) return null;
-  const parsed = JSON.parse(text);
+  const stage2Text = await callGeminiJson(apiKey, stage2Prompt);
+  if (!stage2Text) return null;
+  const stage2 = JSON.parse(stage2Text);
+  const parsed = { ...stage1, slides: stage2.slides };
   if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return null;
 
   const validLayouts = new Set([

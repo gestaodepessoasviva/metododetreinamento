@@ -116,6 +116,9 @@ export interface LessonDraft {
   customDeliverables?: string[];
   customModality?: 'Presencial' | 'Online ao vivo' | 'Híbrido';
   customDurationMinutes?: number;
+  audienceLevel?: 'Iniciante' | 'Intermediário' | 'Avançado';
+  trainingFocus?: 'Técnico / passo a passo' | 'Comportamental / prática' | 'Alinhamento / sensibilização';
+  vivaTechnicalRule?: string;
   area: string;
   macrotemaTD: string;
   topic: string;

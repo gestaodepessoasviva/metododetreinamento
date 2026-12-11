@@ -402,6 +402,78 @@ export const StepPreSetup: React.FC<StepPreSetupProps> = ({ draft, apiKey, onUpd
             </div>
           )}
 
+          {/* 3 ajustes rápidos de profundidade (1 clique — deixa a IA muito mais assertiva) */}
+          <div className="mt-5 grid gap-4 rounded-2xl border border-black/8 bg-[#FAF8F5] p-4 sm:grid-cols-2">
+            <div>
+              <div className="text-xs font-bold text-[#1A1A1A]">
+                Nível da turma neste assunto <span className="text-[#C84500]">*</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['Iniciante', 'Intermediário', 'Avançado'] as const).map((lvl) => {
+                  const active = (draft.audienceLevel || 'Intermediário') === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => onUpdate({ audienceLevel: lvl })}
+                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                        active
+                          ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white'
+                          : 'border-black/10 bg-white text-[#1A1A1A] hover:border-black/25'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-bold text-[#1A1A1A]">
+                Foco principal do encontro <span className="text-[#C84500]">*</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    'Técnico / passo a passo',
+                    'Comportamental / prática',
+                    'Alinhamento / sensibilização',
+                  ] as const
+                ).map((foc) => {
+                  const active = (draft.trainingFocus || 'Comportamental / prática') === foc;
+                  return (
+                    <button
+                      key={foc}
+                      type="button"
+                      onClick={() => onUpdate({ trainingFocus: foc })}
+                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                        active
+                          ? 'border-[#C84500] bg-[#C84500] text-white'
+                          : 'border-black/10 bg-white text-[#1A1A1A] hover:border-black/25'
+                      }`}
+                    >
+                      {foc}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="text-xs font-bold text-[#1A1A1A]">
+                Alguma regra, processo ou detalhe técnico da VIVA que não pode faltar? (opcional)
+              </label>
+              <input
+                type="text"
+                value={draft.vivaTechnicalRule || ''}
+                onChange={(e) => onUpdate({ vivaTechnicalRule: e.target.value })}
+                placeholder="Ex.: Critério obrigatório, etapa de sistema, padrão interno ou ponto técnico que a IA não pode deixar de fora..."
+                className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:outline-none"
+              />
+            </div>
+          </div>
+
           {/* 3. Contexto ou material de apoio (opcional) + atalhos discretos de Áudio e Anexo */}
           <div className="mt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
