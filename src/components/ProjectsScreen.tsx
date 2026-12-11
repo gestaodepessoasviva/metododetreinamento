@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { LessonDraft } from '../types/viva';
 import { PROJECTS_CATALOG } from '../data/projects';
+import { CloudTrainingRecord } from '../lib/supabase';
 
 export interface PhaseMeta {
   id: number;
@@ -92,8 +93,11 @@ export function computeStepStatuses(draft: LessonDraft): Record<number, 'done' |
 
 interface ProjectsScreenProps {
   draft: LessonDraft;
+  savedTrainings?: CloudTrainingRecord[];
+  activeTrainingId?: string;
   isAdmin: boolean;
   onOpenCurrent: () => void;
+  onSelectTraining?: (rec: CloudTrainingRecord) => void;
   onContinueStep: (stepNum: number) => void;
   onCreateNew: () => void;
 }
@@ -109,8 +113,11 @@ function getActionLabel(progress: number): 'Começar' | 'Continuar' | 'Abrir' {
 
 export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   draft,
+  savedTrainings = [],
+  activeTrainingId,
   isAdmin,
   onOpenCurrent,
+  onSelectTraining,
   onContinueStep,
   onCreateNew,
 }) => {
@@ -121,50 +128,67 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
 
   const visiblePhases = isAdmin ? VIVA_PHASES : VIVA_PHASES.filter((p) => p.id !== 4);
   const totalSteps = isAdmin ? 10 : 8;
-  const statuses = computeStepStatuses(draft);
-  const doneCount = visiblePhases
-    .flatMap((p) => p.steps)
-    .filter((s) => statuses[s.n] === 'done').length;
-  const activeProgress = Math.round((doneCount / totalSteps) * 100);
-  const firstPending = visiblePhases
-    .flatMap((p) => p.steps)
-    .find((s) => statuses[s.n] !== 'done');
-  const currentNum = firstPending ? String(firstPending.n) : String(totalSteps);
-  const currentPhaseObj =
-    visiblePhases.find((p) => p.steps.some((s) => s.n === Number(currentNum))) || visiblePhases[0];
-  const programMeta =
-    PROJECTS_CATALOG.find((p) => p.id === draft.projectId) || PROJECTS_CATALOG[0];
 
-  const hasTopic = Boolean(draft.topic.trim());
-  const hasArea = Boolean(draft.area.trim());
-  const displayTitle = hasTopic
-    ? draft.topic.trim()
-    : hasArea
-      ? draft.area.trim()
-      : 'Novo treinamento';
-  const displaySubtitle = hasTopic
-    ? `${hasArea ? draft.area.trim() : 'Área a definir'} · Editado agora`
-    : 'Tema a definir · Editado agora';
+  const buildRow = (
+    id: string,
+    d: LessonDraft,
+    updatedLabel: string,
+    openFn: () => void,
+    continueFn: (stepNum: number) => void
+  ) => {
+    const st = computeStepStatuses(d);
+    const done = visiblePhases.flatMap((p) => p.steps).filter((s) => st[s.n] === 'done').length;
+    const prog = Math.round((done / totalSteps) * 100);
+    const firstPend = visiblePhases.flatMap((p) => p.steps).find((s) => st[s.n] !== 'done');
+    const cNum = firstPend ? firstPend.n : totalSteps;
+    const cPhase =
+      visiblePhases.find((p) => p.steps.some((s) => s.n === cNum)) || visiblePhases[0];
+    const pMeta = PROJECTS_CATALOG.find((p) => p.id === d.projectId) || PROJECTS_CATALOG[0];
+    const hasT = Boolean(d.topic.trim());
+    const hasA = Boolean(d.area.trim());
+    return {
+      id,
+      name: hasT ? d.topic.trim() : hasA ? d.area.trim() : 'Novo treinamento',
+      subtitle: hasT
+        ? `${hasA ? d.area.trim() : 'Área a definir'} · ${updatedLabel}`
+        : `Tema a definir · ${updatedLabel}`,
+      programId: d.projectId,
+      programLabel: pMeta.shortName,
+      area: d.area.trim(),
+      progress: prog,
+      where: prog === 100 ? 'Concluído' : `Etapa ${cNum} de ${totalSteps} · ${cPhase.name}`,
+      currentStepNum: cNum,
+      actionLabel: getActionLabel(prog),
+      onClick: openFn,
+      onContinue: () => continueFn(cNum),
+    };
+  };
 
-  // Apenas treinamentos reais do usuário (sem misturar bases internas do sistema)
+  // Combina treinamentos salvos na nuvem com o rascunho ativo
+  const otherCloudItems = savedTrainings
+    .filter((r) => r.id !== activeTrainingId)
+    .map((rec) =>
+      buildRow(
+        rec.id,
+        rec.draft,
+        new Date(rec.updated_at).toLocaleDateString('pt-BR'),
+        () => (onSelectTraining ? onSelectTraining(rec) : onOpenCurrent()),
+        (stepNum) => {
+          if (onSelectTraining) onSelectTraining(rec);
+          onContinueStep(stepNum);
+        }
+      )
+    );
+
   const items = [
-    {
-      id: 'active',
-      name: displayTitle,
-      subtitle: displaySubtitle,
-      programId: draft.projectId,
-      programLabel: programMeta.shortName,
-      area: draft.area.trim(),
-      progress: activeProgress,
-      where:
-        activeProgress === 100
-          ? 'Concluído'
-          : `Etapa ${currentNum} de ${totalSteps} · ${currentPhaseObj.name}`,
-      currentStepNum: Number(currentNum),
-      actionLabel: getActionLabel(activeProgress),
-      onClick: onOpenCurrent,
-      onContinue: () => onContinueStep(Number(currentNum)),
-    },
+    buildRow(
+      activeTrainingId || 'active',
+      draft,
+      'Editado agora',
+      onOpenCurrent,
+      (stepNum) => onContinueStep(stepNum)
+    ),
+    ...otherCloudItems,
   ];
 
   // Banner "Continuar de onde parou" ativa automaticamente a partir de 2 treinamentos (se houver algum em andamento)

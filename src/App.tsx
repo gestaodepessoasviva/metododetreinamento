@@ -10,8 +10,15 @@ import {
   generatePedagogicalBlueprint,
 } from './engine/pedagogicalEngine';
 import { AppHeader } from './components/AppHeader';
-import { LoginScreen, UserSession } from './components/LoginScreen';
+import { ADMIN_EMAILS, LoginScreen, UserSession } from './components/LoginScreen';
 import { ProjectsScreen } from './components/ProjectsScreen';
+import {
+  CloudTrainingRecord,
+  isSupabaseConfigured,
+  listUserTrainings,
+  supabase,
+  upsertUserTraining,
+} from './lib/supabase';
 import { OverviewScreen } from './components/OverviewScreen';
 import { StepWorkspace } from './components/StepWorkspace';
 import { RomaDrawer } from './components/RomaDrawer';
@@ -51,6 +58,15 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const isAdmin = Boolean(user?.isAdmin);
 
+  const [savedTrainings, setSavedTrainings] = useState<CloudTrainingRecord[]>([]);
+  const [activeTrainingId, setActiveTrainingId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('viva_active_training_id') || crypto.randomUUID();
+    } catch {
+      return crypto.randomUUID();
+    }
+  });
+
   const [draft, setDraft] = useState<LessonDraft>(() =>
     user ? loadDraftForEmail(user.email) : createCleanLessonDraft()
   );
@@ -81,14 +97,69 @@ export default function App() {
   const [geminiMessage, setGeminiMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Restaura sessão ativa do Supabase automaticamente ao abrir
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (u && u.email) {
+        const email = u.email.toLowerCase();
+        const session: UserSession = {
+          id: u.id,
+          email,
+          name: (u.user_metadata?.full_name as string) || email.split('@')[0],
+          isAdmin: ADMIN_EMAILS.includes(email),
+        };
+        setUser(session);
+        try {
+          localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(session));
+        } catch {
+          // ignore
+        }
+      }
+    });
+  }, []);
+
+  // Carrega treinamentos da conta na nuvem (Supabase)
+  useEffect(() => {
+    if (!user || !isSupabaseConfigured) return;
+    listUserTrainings(user.id).then((records) => {
+      setSavedTrainings(records);
+      if (records.length > 0 && !draft.topic.trim() && !draft.area.trim()) {
+        setActiveTrainingId(records[0].id);
+        setDraft(records[0].draft);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Salva no localStorage + auto-save na nuvem (Supabase) com debounce suave
   useEffect(() => {
     if (!user) return;
     try {
       localStorage.setItem(`${STORAGE_DRAFT_PREFIX}${user.email}`, JSON.stringify(draft));
+      localStorage.setItem('viva_active_training_id', activeTrainingId);
     } catch {
       // ignore
     }
-  }, [draft, user]);
+    if (!isSupabaseConfigured) return;
+    const hasContent = Boolean(draft.topic.trim() || draft.area.trim() || draft.romaInitialIntent.trim());
+    if (!hasContent) return;
+
+    const timer = setTimeout(() => {
+      upsertUserTraining({
+        id: activeTrainingId,
+        userId: user.id,
+        userEmail: user.email,
+        draft,
+      }).then((ok) => {
+        if (ok) {
+          listUserTrainings(user.id).then(setSavedTrainings);
+        }
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [draft, user, activeTrainingId]);
 
   useEffect(() => {
     try {
@@ -120,10 +191,18 @@ export default function App() {
   };
 
   const handleLoadClean = () => {
+    const newId = crypto.randomUUID();
+    setActiveTrainingId(newId);
     setDraft(createCleanLessonDraft());
     setMemory({ ...INITIAL_LIVING_MEMORY, quarantineQueue: [] });
     goToStep(0);
-    showToast('Treinamento zerado — pronto para começar do zero.');
+    showToast('Novo treinamento criado — pronto para começar do zero.');
+  };
+
+  const handleSelectTraining = (rec: CloudTrainingRecord) => {
+    setActiveTrainingId(rec.id);
+    setDraft(rec.draft);
+    setScreen('overview');
   };
 
   const handleApplyImprovement = (imp: ImprovementSuggestion) => {
@@ -244,13 +323,17 @@ export default function App() {
     );
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
     try {
       localStorage.removeItem(STORAGE_SESSION_KEY);
     } catch {
       // ignore
     }
     setUser(null);
+    setSavedTrainings([]);
     setScreen('projects');
   };
 
@@ -294,8 +377,11 @@ export default function App() {
       {screen === 'projects' && (
         <ProjectsScreen
           draft={draft}
+          savedTrainings={savedTrainings}
+          activeTrainingId={activeTrainingId}
           isAdmin={isAdmin}
           onOpenCurrent={() => setScreen('overview')}
+          onSelectTraining={handleSelectTraining}
           onContinueStep={goToStep}
           onCreateNew={handleLoadClean}
         />
