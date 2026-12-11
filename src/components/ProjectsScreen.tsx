@@ -164,7 +164,14 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     };
   };
 
-  // Combina treinamentos salvos na nuvem com o rascunho ativo
+  const hasActiveContent = Boolean(
+    draft.topic.trim() ||
+      draft.area.trim() ||
+      draft.romaInitialIntent.trim() ||
+      draft.audioTranscript.trim()
+  );
+
+  // Combina treinamentos salvos na nuvem com o rascunho ativo (somente se tiver algum conteúdo real)
   const otherCloudItems = savedTrainings
     .filter((r) => r.id !== activeTrainingId)
     .map((rec) =>
@@ -181,13 +188,17 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     );
 
   const items = [
-    buildRow(
-      activeTrainingId || 'active',
-      draft,
-      'Editado agora',
-      onOpenCurrent,
-      (stepNum) => onContinueStep(stepNum)
-    ),
+    ...(hasActiveContent
+      ? [
+          buildRow(
+            activeTrainingId || 'active',
+            draft,
+            'Editado agora',
+            onOpenCurrent,
+            (stepNum) => onContinueStep(stepNum)
+          ),
+        ]
+      : []),
     ...otherCloudItems,
   ];
 
@@ -261,8 +272,9 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         </button>
       )}
 
-      {/* Barra enxuta: apenas busca quando há poucos treinamentos; filtros completos a partir de 5 */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      {/* Barra de busca só aparece quando já existe pelo menos 1 treinamento */}
+      {items.length > 0 && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className={`flex flex-1 flex-wrap items-center gap-2 ${showAdvancedControls ? 'rounded-2xl border border-black/8 bg-white p-3 shadow-2xs' : ''}`}>
           {/* Busca rápida */}
           <div className={`relative min-w-[220px] ${showAdvancedControls ? 'flex-1' : 'w-full sm:max-w-md'}`}>
@@ -342,9 +354,27 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           )}
         </div>
       </div>
+      )}
 
-      {/* Resultado vazio */}
-      {filtered.length === 0 ? (
+      {/* Estado vazio (conta nova sem treinamentos) ou busca sem resultados */}
+      {items.length === 0 ? (
+        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-black/15 bg-white px-6 py-16 text-center shadow-2xs">
+          <FolderOpen className="h-9 w-9 text-[#C84500]/70" />
+          <h2 className="mt-3 font-display text-lg font-extrabold text-[#1A1A1A]">
+            Você ainda não criou nenhum treinamento
+          </h2>
+          <p className="mt-1 max-w-md text-xs text-[#66676B]">
+            Comece agora para montar seus slides, plano de aula e roteiro do facilitador no padrão VIVA.
+          </p>
+          <button
+            type="button"
+            onClick={onCreateNew}
+            className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl bg-[#C84500] px-6 font-display text-xs font-bold text-white shadow-sm transition hover:bg-[#A83900]"
+          >
+            <Plus className="h-4 w-4" /> Criar meu primeiro treinamento
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-black/15 bg-white/60 px-6 py-12 text-center">
           <FolderOpen className="h-8 w-8 text-[#75767A]/60" />
           <p className="mt-3 font-display text-sm font-bold text-[#1A1A1A]">
