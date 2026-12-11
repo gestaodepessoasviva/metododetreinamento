@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   ImagePlus,
   Trash2,
+  Pencil,
+  Send,
 } from 'lucide-react';
 import { GeneratedBlueprint, LessonDraft, SlideSpec, TimelineBlock } from '../types/viva';
 import { COMPLEMENTARY_OPTIONS } from '../data/projects';
@@ -34,6 +36,7 @@ interface Phase3StepsProps {
   onPrev: () => void;
   onNext: () => void;
   onRunGeminiPolish?: () => Promise<void>;
+  onRefineWithPrompt?: (instruction: string) => Promise<void>;
   isPolishing?: boolean;
   geminiMessage?: string | null;
 }
@@ -212,6 +215,7 @@ export const Phase3Steps: React.FC<Phase3StepsProps> = ({
   onPrev,
   onNext,
   onRunGeminiPolish,
+  onRefineWithPrompt,
   isPolishing,
   geminiMessage,
 }) => {
@@ -221,6 +225,20 @@ export const Phase3Steps: React.FC<Phase3StepsProps> = ({
   const [showExtraFields, setShowExtraFields] = useState(true);
   const [downloadingPptx, setDownloadingPptx] = useState(false);
   const [step7Error, setStep7Error] = useState<string | null>(null);
+  const [promptInput, setPromptInput] = useState('');
+  const [editingSlide, setEditingSlide] = useState(false);
+
+  const updateCurrentSlide = (slideNumber: number, patch: Partial<SlideSpec>) => {
+    const baseSlides =
+      draft.aiGeneratedSlides && draft.aiGeneratedSlides.length > 0
+        ? draft.aiGeneratedSlides
+        : blueprint.slides;
+    onUpdate({
+      aiGeneratedSlides: baseSlides.map((s) =>
+        s.number === slideNumber ? { ...s, ...patch } : s
+      ),
+    });
+  };
 
   const handleSlideImageUpload = (slideNumber: number, file: File) => {
     const reader = new FileReader();
@@ -589,6 +607,65 @@ export const Phase3Steps: React.FC<Phase3StepsProps> = ({
         </div>
       </div>
 
+      {/* Caixinha de Prompt para pedir alterações diretas à IA */}
+      {onRefineWithPrompt && (
+        <div className="rounded-3xl border border-[#C84500]/25 bg-[#FFF8F3] p-4 shadow-2xs sm:p-5">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[#1A1A1A]">
+            <Sparkles className="h-4 w-4 text-[#C84500]" />
+            Quer ajustar algum detalhe? Peça aqui para a IA alterar os slides e falas
+          </div>
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={promptInput}
+              disabled={isPolishing}
+              onChange={(e) => setPromptInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && promptInput.trim() && !isPolishing) {
+                  e.preventDefault();
+                  const msg = promptInput.trim();
+                  setPromptInput('');
+                  void onRefineWithPrompt(msg);
+                }
+              }}
+              placeholder='Ex.: "Deixa o slide 3 mais leve", "Tira o slide 5 e coloca um exemplo real", "Enxuga os textos dos slides"...'
+              className="flex-1 rounded-xl border border-black/12 bg-white px-3.5 py-2.5 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="button"
+              disabled={isPolishing || !promptInput.trim()}
+              onClick={() => {
+                const msg = promptInput.trim();
+                if (!msg) return;
+                setPromptInput('');
+                void onRefineWithPrompt(msg);
+              }}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1A1A1A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Send className="h-3.5 w-3.5 text-[#FF9E66]" />
+              {isPolishing ? 'Ajustando...' : 'Aplicar com IA'}
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[
+              'Deixar o tom ainda mais leve e descontraído',
+              'Enxugar os textos dos slides para ficarem mais visuais',
+              'Trazer exemplos mais concretos do dia a dia',
+            ].map((sug) => (
+              <button
+                key={sug}
+                type="button"
+                disabled={isPolishing}
+                onClick={() => void onRefineWithPrompt(sug)}
+                className="cursor-pointer rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-[#66676B] transition hover:border-[#C84500] hover:text-[#C84500] disabled:opacity-40"
+              >
+                ✨ {sug}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Prévia visual limpa */}
       {isPolishing ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-black/8 bg-white px-6 py-16 text-center shadow-sm">
@@ -718,6 +795,18 @@ export const Phase3Steps: React.FC<Phase3StepsProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSlide((v) => !v)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                    editingSlide
+                      ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white'
+                      : 'border-black/15 bg-white text-[#1A1A1A] hover:border-[#C84500] hover:text-[#C84500]'
+                  }`}
+                >
+                  <Pencil className="h-3 w-3" />
+                  {editingSlide ? 'Fechar edição' : 'Editar texto'}
+                </button>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/15 bg-white px-3 py-1 text-[11px] font-bold text-[#1A1A1A] transition hover:border-[#C84500] hover:text-[#C84500]">
                   <ImagePlus className="h-3.5 w-3.5" />
                   {slide.imageUrl ? 'Trocar imagem' : 'Adicionar imagem'}
@@ -743,6 +832,63 @@ export const Phase3Steps: React.FC<Phase3StepsProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Editor direto do slide atual (salva na hora no preview, no PPTX e no Roteiro) */}
+            {editingSlide && (
+              <div className="space-y-3 rounded-2xl border border-[#C84500]/25 bg-white p-4 text-xs shadow-xs">
+                <div className="font-bold text-[#C84500]">
+                  Editando Slide #{slide.number} (salva automaticamente no PPT e no Roteiro)
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-[#1A1A1A]">Título do slide</label>
+                  <input
+                    type="text"
+                    value={slide.title}
+                    onChange={(e) => updateCurrentSlide(slide.number, { title: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-black/10 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-[#1A1A1A]">Subtítulo</label>
+                  <input
+                    type="text"
+                    value={slide.subtitle || ''}
+                    onChange={(e) => updateCurrentSlide(slide.number, { subtitle: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-black/10 bg-[#FAF8F5] px-3 py-2 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                {slide.bullets && slide.bullets.length > 0 && (
+                  <div>
+                    <label className="text-[11px] font-bold text-[#1A1A1A]">
+                      Tópicos do slide (1 por linha)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={slide.bullets.join('\n')}
+                      onChange={(e) =>
+                        updateCurrentSlide(slide.number, {
+                          bullets: e.target.value.split('\n').filter((l) => l.trim().length > 0),
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-black/10 bg-[#FAF8F5] p-2.5 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="text-[11px] font-bold text-[#1A1A1A]">
+                    Fala-guia do facilitador (Notas deste slide)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={slide.speakerNotes}
+                    onChange={(e) =>
+                      updateCurrentSlide(slide.number, { speakerNotes: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-black/10 bg-[#FAF8F5] p-2.5 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between">
               <button

@@ -1386,6 +1386,104 @@ Retorne APENAS JSON válido:
   };
 }
 
+/**
+ * Aplica alterações cirúrgicas pedidas pelo professor via prompt sobre os slides atuais
+ * (sem jogar fora o que já está bom!).
+ */
+export async function refineSlidesWithPromptGeminiApi(
+  apiKey: string,
+  draft: LessonDraft,
+  currentSlides: SlideSpec[],
+  userInstruction: string
+): Promise<{ slides: SlideSpec[]; summary?: string } | null> {
+  if (!apiKey.trim() || !userInstruction.trim()) return null;
+
+  const project = getProjectConfig(draft.projectId);
+  // Preserva imagens já subidas pelo professor (para não mandar base64 pesado pro prompt)
+  const imageMap = new Map<number, string>();
+  const lightSlides = currentSlides.map((s) => {
+    if (s.imageUrl) imageMap.set(s.number, s.imageUrl);
+    const { imageUrl: _img, ...rest } = s;
+    return rest;
+  });
+
+  const prompt = `Você é Roteirista de Apresentações da VIVA Eventos (tom descontraído, simples, leve e profissional — zero clichês de IA e zero termos de bastidor como ROMA, Avatar, Objeção, Gatilho ou ATxx nos slides).
+
+O professor revisou a apresentação atual e pediu EXATAMENTE esta alteração:
+"${userInstruction.trim()}"
+
+APRESENTAÇÃO ATUAL (JSON):
+${JSON.stringify(lightSlides)}
+
+REGRAS:
+1. Aplique fielmente o pedido do professor (editar slides específicos, remover, adicionar, mudar o tom, enxugar texto ou incluir exemplos).
+2. PRESERVE intacto tudo o que o professor NÃO pediu para mudar.
+3. Mantenha "speakerNotes" (fala-guia) coerente com cada slide alterado.
+4. Nunca invente estatísticas ou números fictícios como se fossem fatos reais da VIVA.
+
+Retorne APENAS JSON válido:
+{
+  "summary": "Resumo em 1 frase curta do que foi ajustado",
+  "slides": [ ...array completo de slides atualizados no mesmo formato... ]
+}`;
+
+  const text = await callGeminiJson(apiKey, prompt);
+  if (!text) return null;
+  const parsed = JSON.parse(text);
+  if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return null;
+
+  const validLayouts = new Set([
+    'cover',
+    'hook',
+    'roma',
+    'contrast',
+    'steps',
+    'case_or_dilemma',
+    'objections',
+    'mistakes',
+    'activity',
+    'action_close',
+  ]);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const normalized: SlideSpec[] = parsed.slides.map((s: any, idx: number) => ({
+    number: idx + 1,
+    layout: validLayouts.has(s.layout) ? s.layout : idx === 0 ? 'cover' : 'steps',
+    kicker: String(s.kicker || project.shortName).toUpperCase(),
+    title: String(s.title || draft.topic || 'Slide'),
+    subtitle: s.subtitle ? String(s.subtitle) : undefined,
+    bullets: Array.isArray(s.bullets) && s.bullets.length > 0 ? s.bullets.map(String) : undefined,
+    leftColumn:
+      s.leftColumn && Array.isArray(s.leftColumn.items)
+        ? { heading: String(s.leftColumn.heading || ''), items: s.leftColumn.items.map(String) }
+        : undefined,
+    rightColumn:
+      s.rightColumn && Array.isArray(s.rightColumn.items)
+        ? { heading: String(s.rightColumn.heading || ''), items: s.rightColumn.items.map(String) }
+        : undefined,
+    steps:
+      Array.isArray(s.steps) && s.steps.length > 0
+        ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          s.steps.map((st: any, si: number) => ({
+            num: String(st.num || `0${si + 1}`),
+            title: String(st.title || ''),
+            desc: String(st.desc || ''),
+          }))
+        : undefined,
+    highlightBox: s.highlightBox ? String(s.highlightBox) : undefined,
+    imageSuggestion: s.imageSuggestion ? String(s.imageSuggestion) : undefined,
+    imageUrl: imageMap.get(Number(s.number) || idx + 1),
+    visualBadge: project.shortName,
+    speakerNotes: String(s.speakerNotes || ''),
+    minutes: Number(s.minutes) || 5,
+  }));
+
+  return {
+    slides: normalized,
+    summary: parsed.summary ? String(parsed.summary) : undefined,
+  };
+}
+
 export async function enhanceWithGeminiApi(
   apiKey: string,
   draft: LessonDraft,

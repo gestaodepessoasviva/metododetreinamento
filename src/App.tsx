@@ -7,6 +7,7 @@ import {
 } from './data/demoLesson';
 import {
   generateSlidesWithGeminiApi,
+  refineSlidesWithPromptGeminiApi,
   generatePedagogicalBlueprint,
 } from './engine/pedagogicalEngine';
 import { AppHeader } from './components/AppHeader';
@@ -306,6 +307,38 @@ export default function App() {
     }
   };
 
+  const handleRefineSlidesWithPrompt = async (instruction: string) => {
+    if (!apiKey.trim()) {
+      setShowApiModal(true);
+      return;
+    }
+    setIsPolishing(true);
+    setGeminiMessage(null);
+    try {
+      const currentSlides =
+        draft.aiGeneratedSlides && draft.aiGeneratedSlides.length > 0
+          ? draft.aiGeneratedSlides
+          : blueprint.slides;
+      const result = await refineSlidesWithPromptGeminiApi(
+        apiKey,
+        draft,
+        currentSlides,
+        instruction
+      );
+      if (result && result.slides.length > 0) {
+        updateDraft({ aiGeneratedSlides: result.slides });
+        setGeminiMessage(result.summary || 'Ajustes aplicados nos slides com sucesso!');
+        showToast('Slides atualizados com seu pedido!');
+      } else {
+        setGeminiMessage('Não foi possível aplicar o ajuste. Tente reformular em 1 frase.');
+      }
+    } catch {
+      setGeminiMessage('Erro ao conectar na IA agora. Tente novamente em alguns segundos.');
+    } finally {
+      setIsPolishing(false);
+    }
+  };
+
   const handleLogin = (session: UserSession) => {
     try {
       localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(session));
@@ -462,6 +495,7 @@ export default function App() {
                 }
               }}
               onRunGeminiPolish={handleRunGeminiPolish}
+              onRefineWithPrompt={handleRefineSlidesWithPrompt}
               isPolishing={isPolishing}
               geminiMessage={geminiMessage}
             />
