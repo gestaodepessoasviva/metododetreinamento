@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --viva-orange: #FC5B00;
+    --viva-orange-dark: #C84500;
+    --viva-ink: #1A1A1A;
+    --viva-gray: #75767A;
+    --viva-cream: #FAF8F5;
+    --viva-white: #FFFFFF;
+    --viva-border: rgba(26, 26, 26, 0.1);
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--viva-cream);
+    color: var(--viva-ink);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF8F5;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(26, 26, 26, 0.16);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(252, 91, 0, 0.55);
+}
