@@ -300,12 +300,49 @@ function addVivaHeaderFooter(
   });
 }
 
+async function loadPublicImageAsDataUrl(url: string): Promise<string | null> {
+  try {
+    if (url.startsWith('data:')) return url;
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => reject(new Error('read error'));
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function exportPptxViva(draft: LessonDraft, blueprint: GeneratedBlueprint): Promise<void> {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13.333 x 7.5 in
-  pptx.author = 'Universidade VIVA · Plataforma IA';
+  pptx.author = 'VIVA Eventos · Plataforma de Treinamentos';
   pptx.company = 'VIVA Eventos';
-  pptx.title = draft.topic || 'Treinamento Universidade VIVA';
+  pptx.title = draft.topic || 'Treinamento VIVA Eventos';
+
+  // Pré-carrega os 7 fundos oficiais do Modelo de Aula VIVA (por enquanto exclusivo para Jornada de Novos Franqueados)
+  const useJornadaTemplate = draft.projectId === 'jornada';
+  const templatePaths: Record<string, string> = {
+    laranja: '/slide-templates/fundo-laranja.jpg',
+    preto: '/slide-templates/fundo-preto.jpg',
+    branco: '/slide-templates/fundo-branco.jpg',
+    cartoes: '/slide-templates/quatro-cartoes.jpg',
+    imagemTexto: '/slide-templates/imagem-e-texto.jpg',
+    faixaLaranja: '/slide-templates/faixa-laranja.jpg',
+    linhaTempo: '/slide-templates/linha-do-tempo.jpg',
+  };
+  const bgCache: Record<string, string | null> = {};
+  if (useJornadaTemplate) {
+    await Promise.all(
+      Object.entries(templatePaths).map(async ([k, p]) => {
+        bgCache[k] = await loadPublicImageAsDataUrl(p);
+      })
+    );
+  }
 
   const total = blueprint.slides.length;
 
@@ -313,683 +350,532 @@ export async function exportPptxViva(draft: LessonDraft, blueprint: GeneratedBlu
     const slide = pptx.addSlide();
     slide.addNotes(s.speakerNotes);
 
-    if (s.layout === 'cover') {
-      // Fundo Laranja VIVA oficial (#FC5B00) com logo branca (regra do Brandbook)
-      slide.background = { color: ORANGE };
-
-      const img = renderEditorialGraphicDataUrl('cover');
-      if (img) {
-        slide.addImage({ data: img, x: 7.5, y: 0.9, w: 5.5, h: 4.12 });
+    const applyBg = (key: keyof typeof templatePaths, fallbackHex: string) => {
+      const data = bgCache[key];
+      if (data) {
+        slide.background = { data };
+      } else {
+        slide.background = { color: fallbackHex };
       }
+    };
 
-      // Logo branca sobre laranja
-      slide.addText('VIVA', {
+    const addFooter = (dark: boolean) => {
+      slide.addText(`${s.visualBadge}  ·  ${s.number} / ${total}`, {
         x: 0.75,
-        y: 0.65,
-        w: 2.2,
-        h: 0.55,
+        y: 7.02,
+        w: 11.8,
+        h: 0.28,
         fontFace: 'Montserrat',
-        fontSize: 28,
+        fontSize: 9,
         bold: true,
-        color: WHITE,
+        color: dark ? 'E4E4E7' : GRAY,
+        align: 'right',
       });
-      slide.addText('UNIVERSIDADE', {
-        x: 0.77,
-        y: 1.12,
-        w: 2.5,
-        h: 0.25,
-        fontFace: 'Inter',
-        fontSize: 10,
-        bold: true,
-        charSpacing: 3,
-        color: 'FFE5D6',
-      });
+    };
 
-      // Kicker badge
-      slide.addShape('roundRect', {
-        x: 0.75,
-        y: 2.1,
-        w: 6.2,
-        h: 0.42,
-        fill: { color: INK },
-        rectRadius: 0.15,
-      });
+    // 1. CAPA e FECHAMENTO -> Fundo Laranja Oficial
+    if (s.layout === 'cover' || s.layout === 'action_close') {
+      applyBg('laranja', ORANGE);
       slide.addText(s.kicker, {
-        x: 0.9,
-        y: 2.15,
-        w: 5.9,
-        h: 0.32,
-        fontFace: 'Inter',
-        fontSize: 10,
-        bold: true,
-        color: WHITE,
-      });
-
-      slide.addText(s.title, {
-        x: 0.75,
-        y: 2.7,
-        w: 6.7,
-        h: 2.2,
-        fontFace: 'Montserrat',
-        fontSize: 30,
-        bold: true,
-        color: WHITE,
-        valign: 'top',
-      });
-
-      if (s.subtitle) {
-        slide.addText(s.subtitle, {
-          x: 0.75,
-          y: 5.25,
-          w: 7.2,
-          h: 0.7,
-          fontFace: 'Inter',
-          fontSize: 13,
-          color: 'FFF4ED',
-        });
-      }
-
-      slide.addText('Da formação à formatura, VIVA a melhor fase da sua vida.', {
-        x: 0.75,
-        y: 6.75,
-        w: 11.5,
+        x: 0.85,
+        y: 1.55,
+        w: 8.5,
         h: 0.35,
         fontFace: 'Montserrat',
         fontSize: 11,
         bold: true,
         color: 'FFE5D6',
       });
-      continue;
-    }
-
-    if (s.layout === 'hook') {
-      slide.background = { color: WHITE };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total);
-
       slide.addText(s.title, {
-        x: 0.6,
-        y: 1.15,
-        w: 6.2,
+        x: 0.85,
+        y: 2.0,
+        w: 10.6,
         h: 2.1,
         fontFace: 'Montserrat',
-        fontSize: 25,
-        bold: true,
-        color: INK,
-      });
-
-      if (s.subtitle) {
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y: 3.45,
-          w: 6.1,
-          h: 1.55,
-          fill: { color: CREAM },
-          line: { color: ORANGE, width: 1.5 },
-          rectRadius: 0.12,
-        });
-        slide.addText('VOZ REAL DO PÚBLICO', {
-          x: 0.85,
-          y: 3.6,
-          w: 5.6,
-          h: 0.28,
-          fontFace: 'Inter',
-          fontSize: 9,
-          bold: true,
-          color: ORANGE,
-        });
-        slide.addText(s.subtitle, {
-          x: 0.85,
-          y: 3.9,
-          w: 5.6,
-          h: 1.0,
-          fontFace: 'Inter',
-          fontSize: 12.5,
-          italic: true,
-          color: INK,
-        });
-      }
-
-      if (s.highlightBox) {
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y: 5.3,
-          w: 6.1,
-          h: 1.15,
-          fill: { color: INK },
-          rectRadius: 0.12,
-        });
-        slide.addText(s.highlightBox, {
-          x: 0.85,
-          y: 5.45,
-          w: 5.6,
-          h: 0.85,
-          fontFace: 'Inter',
-          fontSize: 12.5,
-          bold: true,
-          color: WHITE,
-          valign: 'middle',
-        });
-      }
-
-      const img = renderEditorialGraphicDataUrl('hook');
-      if (img) {
-        slide.addImage({ data: img, x: 7.0, y: 1.25, w: 5.75, h: 4.3 });
-      }
-      continue;
-    }
-
-    if (s.layout === 'roma') {
-      slide.background = { color: CREAM };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total);
-
-      slide.addText(s.title, {
-        x: 0.6,
-        y: 1.1,
-        w: 6.8,
-        h: 0.8,
-        fontFace: 'Montserrat',
-        fontSize: 24,
-        bold: true,
-        color: INK,
-      });
-
-      slide.addShape('roundRect', {
-        x: 0.6,
-        y: 2.0,
-        w: 6.7,
-        h: 1.85,
-        fill: { color: ORANGE },
-        rectRadius: 0.16,
-      });
-      slide.addText('NOSSO DESTINO (ROMA)', {
-        x: 0.88,
-        y: 2.18,
-        w: 6.1,
-        h: 0.28,
-        fontFace: 'Inter',
-        fontSize: 9.5,
-        bold: true,
-        color: 'FFE5D6',
-      });
-      slide.addText(s.subtitle || '', {
-        x: 0.88,
-        y: 2.5,
-        w: 6.15,
-        h: 1.2,
-        fontFace: 'Montserrat',
-        fontSize: 16.5,
+        fontSize: 36,
         bold: true,
         color: WHITE,
       });
-
-      (s.bullets || []).forEach((b, i) => {
-        const y = 4.18 + i * 0.82;
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y,
-          w: 6.7,
-          h: 0.66,
-          fill: { color: WHITE },
-          line: { color: 'E6E2DC', width: 1 },
-          rectRadius: 0.1,
-        });
-        slide.addText(`0${i + 1}`, {
-          x: 0.78,
-          y: y + 0.15,
-          w: 0.45,
-          h: 0.36,
-          fontFace: 'Montserrat',
-          fontSize: 12,
-          bold: true,
-          color: ORANGE,
-        });
-        slide.addText(b, {
-          x: 1.3,
-          y: y + 0.12,
-          w: 5.8,
-          h: 0.44,
+      if (s.subtitle) {
+        slide.addText(s.subtitle, {
+          x: 0.85,
+          y: 4.25,
+          w: 9.8,
+          h: 1.2,
           fontFace: 'Inter',
-          fontSize: 12,
-          color: INK,
-          valign: 'middle',
+          fontSize: 16,
+          color: 'FFF4ED',
         });
-      });
-
-      const img = renderEditorialGraphicDataUrl('roma');
-      if (img) {
-        slide.addImage({ data: img, x: 7.55, y: 1.35, w: 5.2, h: 3.9 });
       }
+      if (s.highlightBox) {
+        slide.addText(s.highlightBox, {
+          x: 0.85,
+          y: 5.75,
+          w: 10.2,
+          h: 0.65,
+          fontFace: 'Montserrat',
+          fontSize: 13,
+          bold: true,
+          color: WHITE,
+        });
+      }
+      addFooter(true);
       continue;
     }
 
-    if (s.layout === 'contrast') {
-      slide.background = { color: WHITE };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total);
-
-      slide.addText(s.title, {
-        x: 0.6,
-        y: 1.05,
-        w: 12.1,
-        h: 0.85,
+    // 2. FAIXA LARANJA -> case_or_dilemma & roma
+    if (s.layout === 'case_or_dilemma' || s.layout === 'roma') {
+      applyBg('faixaLaranja', ORANGE);
+      slide.addText(s.kicker, {
+        x: 0.85,
+        y: 0.75,
+        w: 8.0,
+        h: 0.3,
         fontFace: 'Montserrat',
-        fontSize: 22,
+        fontSize: 10,
+        bold: true,
+        color: 'FFE5D6',
+      });
+      slide.addText(s.title, {
+        x: 0.85,
+        y: 1.45,
+        w: 10.4,
+        h: 2.1,
+        fontFace: 'Montserrat',
+        fontSize: 30,
+        bold: true,
+        color: WHITE,
+        valign: 'bottom',
+      });
+      if (s.subtitle) {
+        slide.addText(s.subtitle, {
+          x: 0.85,
+          y: 4.35,
+          w: 11.4,
+          h: 1.5,
+          fontFace: 'Inter',
+          fontSize: 15,
+          color: INK,
+        });
+      }
+      if (s.highlightBox) {
+        slide.addText(s.highlightBox, {
+          x: 0.85,
+          y: 5.95,
+          w: 11.4,
+          h: 0.65,
+          fontFace: 'Montserrat',
+          fontSize: 13,
+          bold: true,
+          color: ORANGE_DARK,
+        });
+      }
+      addFooter(false);
+      continue;
+    }
+
+    // 3. LINHA DO TEMPO -> steps
+    if (s.layout === 'steps') {
+      applyBg('linhaTempo', WHITE);
+      slide.addText(s.kicker, {
+        x: 0.9,
+        y: 0.65,
+        w: 8.0,
+        h: 0.3,
+        fontFace: 'Montserrat',
+        fontSize: 10,
+        bold: true,
+        color: ORANGE_DARK,
+      });
+      slide.addText(s.title, {
+        x: 0.9,
+        y: 1.15,
+        w: 10.2,
+        h: 1.5,
+        fontFace: 'Montserrat',
+        fontSize: 28,
         bold: true,
         color: INK,
       });
-
-      // Left card (Passivo / Errado)
-      slide.addShape('roundRect', {
-        x: 0.6,
-        y: 2.1,
-        w: 5.85,
-        h: 4.55,
-        fill: { color: SOFT_RED },
-        line: { color: 'F2C6C2', width: 1 },
-        rectRadius: 0.16,
-      });
-      slide.addText(s.leftColumn?.heading || 'O que evitar', {
-        x: 0.9,
-        y: 2.35,
-        w: 5.2,
-        h: 0.45,
-        fontFace: 'Montserrat',
-        fontSize: 17,
-        bold: true,
-        color: RED_TEXT,
-      });
-      (s.leftColumn?.items || []).forEach((it, idx) => {
-        slide.addText(`✕  ${it}`, {
+      if (s.subtitle) {
+        slide.addText(s.subtitle, {
           x: 0.9,
-          y: 2.98 + idx * 0.82,
-          w: 5.25,
-          h: 0.72,
+          y: 2.65,
+          w: 10.2,
+          h: 0.8,
           fontFace: 'Inter',
-          fontSize: 13,
-          color: INK,
-          valign: 'top',
+          fontSize: 13.5,
+          color: GRAY,
         });
-      });
-
-      // Right card (Ativo / VIVA)
-      slide.addShape('roundRect', {
-        x: 6.85,
-        y: 2.1,
-        w: 5.88,
-        h: 4.55,
-        fill: { color: SOFT_GREEN },
-        line: { color: 'B9E2BE', width: 1.2 },
-        rectRadius: 0.16,
-      });
-      slide.addText(s.rightColumn?.heading || 'Jeito VIVA', {
-        x: 7.15,
-        y: 2.35,
-        w: 5.3,
-        h: 0.45,
-        fontFace: 'Montserrat',
-        fontSize: 17,
-        bold: true,
-        color: GREEN_TEXT,
-      });
-      (s.rightColumn?.items || []).forEach((it, idx) => {
-        slide.addText(`✓  ${it}`, {
-          x: 7.15,
-          y: 2.98 + idx * 0.82,
-          w: 5.3,
-          h: 0.72,
-          fontFace: 'Inter',
-          fontSize: 13,
+      }
+      const items = (
+        s.steps || (s.bullets || []).map((b, i) => ({ num: `0${i + 1}`, title: b, desc: '' }))
+      ).slice(0, 4);
+      const colW = 2.85;
+      items.forEach((st, idx) => {
+        const x = 0.75 + idx * 3.05;
+        slide.addText(st.title, {
+          x,
+          y: 5.35,
+          w: colW,
+          h: 0.55,
+          fontFace: 'Montserrat',
+          fontSize: 12,
           bold: true,
-          color: INK,
-          valign: 'top',
+          color: WHITE,
+          align: 'center',
         });
+        if (st.desc) {
+          slide.addText(st.desc, {
+            x,
+            y: 5.92,
+            w: colW,
+            h: 0.9,
+            fontFace: 'Inter',
+            fontSize: 10.5,
+            color: 'D4D4D8',
+            align: 'center',
+          });
+        }
       });
+      addFooter(true);
       continue;
     }
 
-    if (s.layout === 'steps') {
-      slide.background = { color: CREAM };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total);
+    // 4. CARTÕES ADAPTATIVOS (2, 3 ou 4 cartões — nunca deixa cartão vazio!) -> cards_3
+    if (s.layout === 'cards_3') {
+      const items = (
+        s.steps || (s.bullets || []).map((b, i) => ({ num: `0${i + 1}`, title: b, desc: '' }))
+      ).slice(0, 4);
+      const count = Math.max(items.length, 1);
+      const useStatic4Bg = useJornadaTemplate && count === 4;
+      applyBg(useStatic4Bg ? 'cartoes' : 'branco', WHITE);
 
       slide.addText(s.title, {
-        x: 0.6,
-        y: 1.05,
-        w: 12.1,
-        h: 0.75,
+        x: 0.75,
+        y: 0.65,
+        w: 10.2,
+        h: 1.1,
         fontFace: 'Montserrat',
         fontSize: 24,
         bold: true,
         color: INK,
       });
 
-      const list = (s.steps || []).slice(0, 4);
-      const colW = (12.1 - (list.length - 1) * 0.25) / Math.max(list.length, 1);
+      const cardColors = ['1E1E1E', 'FC6B08', '7D8085', '1E1E1E'];
+      const gap = 0.28;
+      const totalW = 11.8;
+      const cardW = (totalW - gap * (count - 1)) / count;
 
-      list.forEach((st, idx) => {
-        const x = 0.6 + idx * (colW + 0.25);
-        slide.addShape('roundRect', {
-          x,
-          y: 2.05,
-          w: colW,
-          h: 4.55,
-          fill: { color: WHITE },
-          line: { color: idx === 0 ? ORANGE : 'E6E2DC', width: idx === 0 ? 1.8 : 1 },
-          rectRadius: 0.16,
-        });
-
-        slide.addShape('ellipse', {
-          x: x + 0.22,
-          y: 2.3,
-          w: 0.62,
-          h: 0.62,
-          fill: { color: ORANGE },
-        });
-        slide.addText(st.num, {
-          x: x + 0.22,
-          y: 2.3,
-          w: 0.62,
-          h: 0.62,
+      items.forEach((st, idx) => {
+        const x = useStatic4Bg ? 0.92 + idx * 3.02 : 0.75 + idx * (cardW + gap);
+        const w = useStatic4Bg ? 2.45 : cardW;
+        if (!useStatic4Bg) {
+          slide.addShape('roundRect', {
+            x,
+            y: 2.15,
+            w,
+            h: 4.1,
+            fill: { color: cardColors[idx % cardColors.length] },
+            rectRadius: 0.16,
+          });
+        }
+        slide.addText(st.num || `0${idx + 1}`, {
+          x: x + (useStatic4Bg ? 0 : 0.25),
+          y: 2.55,
+          w: w - (useStatic4Bg ? 0 : 0.5),
+          h: 0.5,
           fontFace: 'Montserrat',
-          fontSize: 14,
+          fontSize: 20,
+          bold: true,
+          color: WHITE,
+        });
+        slide.addText(st.title, {
+          x: x + (useStatic4Bg ? 0 : 0.25),
+          y: 3.15,
+          w: w - (useStatic4Bg ? 0 : 0.5),
+          h: 0.85,
+          fontFace: 'Montserrat',
+          fontSize: 13.5,
+          bold: true,
+          color: WHITE,
+        });
+        if (st.desc) {
+          slide.addText(st.desc, {
+            x: x + (useStatic4Bg ? 0 : 0.25),
+            y: 4.05,
+            w: w - (useStatic4Bg ? 0 : 0.5),
+            h: 1.85,
+            fontFace: 'Inter',
+            fontSize: 11.5,
+            color: 'F4F4F5',
+          });
+        }
+      });
+      addFooter(false);
+      continue;
+    }
+
+    // 5. IMAGEM E TEXTO -> story_photo (alterna entre composição dupla oficial e 1 foto limpa sobre fundo branco)
+    if (s.layout === 'story_photo' && useJornadaTemplate && s.number % 2 === 0) {
+      applyBg('imagemTexto', WHITE);
+      const safeUrl = s.imageUrl?.includes('photo-1573497019940')
+        ? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=900&q=80'
+        : s.imageUrl;
+      if (safeUrl) {
+        const imgData = await loadPublicImageAsDataUrl(safeUrl);
+        if (imgData) {
+          slide.addImage({
+            data: imgData,
+            x: 0.92,
+            y: 1.23,
+            w: 3.08,
+            h: 4.99,
+            sizing: { type: 'cover', w: 3.08, h: 4.99 },
+          });
+        }
+      }
+      const secondaryUrl = safeUrl?.includes('photo-1552664730')
+        ? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=700&q=80'
+        : 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=700&q=80';
+      const imgData2 = await loadPublicImageAsDataUrl(secondaryUrl);
+      if (imgData2) {
+        slide.addImage({
+          data: imgData2,
+          x: 4.24,
+          y: 2.84,
+          w: 3.03,
+          h: 3.38,
+          sizing: { type: 'cover', w: 3.03, h: 3.38 },
+        });
+      }
+      slide.addText(s.title, {
+        x: 4.24,
+        y: 0.65,
+        w: 6.4,
+        h: 1.45,
+        fontFace: 'Montserrat',
+        fontSize: 23,
+        bold: true,
+        color: INK,
+        valign: 'bottom',
+      });
+      if (s.subtitle) {
+        slide.addText(s.subtitle, {
+          x: 7.62,
+          y: 2.88,
+          w: 5.1,
+          h: 2.5,
+          fontFace: 'Inter',
+          fontSize: 13.5,
+          color: GRAY,
+        });
+      }
+      if (s.highlightBox) {
+        slide.addText(s.highlightBox, {
+          x: 7.62,
+          y: 5.45,
+          w: 5.1,
+          h: 0.75,
+          fontFace: 'Montserrat',
+          fontSize: 12,
+          bold: true,
+          color: ORANGE_DARK,
+        });
+      }
+      addFooter(false);
+      continue;
+    }
+
+    // 6. FUNDO PRETO -> activity & room_question
+    if (s.layout === 'activity' || s.layout === 'room_question') {
+      applyBg('preto', INK);
+      slide.addText(s.kicker, {
+        x: 0.9,
+        y: 0.85,
+        w: 8.0,
+        h: 0.35,
+        fontFace: 'Montserrat',
+        fontSize: 10.5,
+        bold: true,
+        color: ORANGE,
+      });
+      if (s.layout === 'room_question') {
+        slide.addText(s.title, {
+          x: 1.4,
+          y: 2.3,
+          w: 10.5,
+          h: 2.2,
+          fontFace: 'Montserrat',
+          fontSize: 32,
           bold: true,
           color: WHITE,
           align: 'center',
           valign: 'middle',
         });
-
-        slide.addText(st.title, {
-          x: x + 0.22,
-          y: 3.12,
-          w: colW - 0.44,
-          h: 1.0,
+        if (s.subtitle) {
+          slide.addText(s.subtitle, {
+            x: 1.8,
+            y: 4.6,
+            w: 9.7,
+            h: 1.2,
+            fontFace: 'Inter',
+            fontSize: 15,
+            color: 'D4D4D8',
+            align: 'center',
+          });
+        }
+      } else {
+        slide.addText(s.title, {
+          x: 0.9,
+          y: 1.35,
+          w: 10.6,
+          h: 0.95,
           fontFace: 'Montserrat',
-          fontSize: 14.5,
+          fontSize: 26,
           bold: true,
-          color: INK,
+          color: WHITE,
         });
-
-        slide.addText(st.desc, {
-          x: x + 0.22,
-          y: 4.22,
-          w: colW - 0.44,
-          h: 2.15,
-          fontFace: 'Inter',
-          fontSize: 11.5,
-          color: GRAY,
+        if (s.subtitle) {
+          slide.addText(s.subtitle, {
+            x: 0.9,
+            y: 2.35,
+            w: 10.6,
+            h: 0.9,
+            fontFace: 'Inter',
+            fontSize: 13,
+            color: 'E4E4E7',
+          });
+        }
+        (s.steps || []).slice(0, 4).forEach((st, idx) => {
+          const x = 0.9 + (idx % 2) * 5.85;
+          const y = 3.45 + Math.floor(idx / 2) * 1.45;
+          slide.addShape('roundRect', {
+            x,
+            y,
+            w: 5.55,
+            h: 1.25,
+            fill: { color: '262626' },
+            rectRadius: 0.12,
+          });
+          slide.addText(`${st.num || `0${idx + 1}`} · ${st.title}`, {
+            x: x + 0.2,
+            y: y + 0.14,
+            w: 5.15,
+            h: 0.35,
+            fontFace: 'Montserrat',
+            fontSize: 11.5,
+            bold: true,
+            color: ORANGE,
+          });
+          slide.addText(st.desc, {
+            x: x + 0.2,
+            y: y + 0.5,
+            w: 5.15,
+            h: 0.65,
+            fontFace: 'Inter',
+            fontSize: 10.5,
+            color: WHITE,
+          });
         });
-      });
+      }
+      addFooter(true);
       continue;
     }
 
-    if (s.layout === 'activity') {
-      slide.background = { color: INK };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total, true);
+    // 7. FUNDO BRANCO OFICIAL -> big_quote, hook, objections, mistakes e padrão
+    applyBg('branco', WHITE);
+    slide.addText(s.kicker, {
+      x: 0.9,
+      y: 0.85,
+      w: 8.0,
+      h: 0.3,
+      fontFace: 'Montserrat',
+      fontSize: 10,
+      bold: true,
+      color: ORANGE_DARK,
+    });
 
-      slide.addText(s.title, {
-        x: 0.6,
-        y: 1.05,
-        w: 6.7,
-        h: 0.9,
+    if (s.layout === 'big_quote') {
+      slide.addText(`“${s.title}”`, {
+        x: 1.4,
+        y: 2.15,
+        w: 10.5,
+        h: 2.4,
         fontFace: 'Montserrat',
-        fontSize: 23,
+        fontSize: 32,
         bold: true,
-        color: WHITE,
+        color: INK,
+        align: 'center',
+        valign: 'middle',
       });
-
       if (s.subtitle) {
         slide.addText(s.subtitle, {
-          x: 0.6,
-          y: 1.98,
-          w: 6.6,
-          h: 1.05,
+          x: 2.0,
+          y: 4.65,
+          w: 9.3,
+          h: 1.2,
           fontFace: 'Inter',
-          fontSize: 12,
-          color: 'E4E4E7',
+          fontSize: 15,
+          color: GRAY,
+          align: 'center',
         });
       }
-
-      (s.steps || []).slice(0, 4).forEach((st, idx) => {
-        const y = 3.15 + idx * 0.78;
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y,
-          w: 6.65,
-          h: 0.66,
-          fill: { color: '262626' },
-          rectRadius: 0.1,
-        });
-        slide.addText(st.title, {
-          x: 0.8,
-          y: y + 0.06,
-          w: 6.25,
-          h: 0.25,
-          fontFace: 'Montserrat',
-          fontSize: 10.5,
-          bold: true,
-          color: ORANGE,
-        });
-        slide.addText(st.desc, {
-          x: 0.8,
-          y: y + 0.3,
-          w: 6.25,
-          h: 0.32,
-          fontFace: 'Inter',
-          fontSize: 10,
-          color: WHITE,
-        });
-      });
-
-      const img = renderEditorialGraphicDataUrl('activity');
-      if (img) {
-        slide.addImage({ data: img, x: 7.55, y: 1.25, w: 5.2, h: 3.9 });
-      }
-
-      if (s.highlightBox) {
-        slide.addShape('roundRect', {
-          x: 7.55,
-          y: 5.4,
-          w: 5.2,
-          h: 1.05,
-          fill: { color: ORANGE },
-          rectRadius: 0.14,
-        });
-        slide.addText(s.highlightBox, {
-          x: 7.78,
-          y: 5.52,
-          w: 4.75,
-          h: 0.82,
-          fontFace: 'Inter',
-          fontSize: 11,
-          bold: true,
-          color: WHITE,
-          valign: 'middle',
-        });
-      }
-      continue;
-    }
-
-    if (s.layout === 'action_close') {
-      slide.background = { color: CREAM };
-      addVivaHeaderFooter(slide, s.kicker, s.number, total);
-
+    } else {
+      const hasImg = Boolean(s.imageUrl);
       slide.addText(s.title, {
-        x: 0.6,
-        y: 1.05,
-        w: 7.1,
-        h: 0.9,
+        x: 0.9,
+        y: 1.3,
+        w: hasImg ? 6.8 : 10.8,
+        h: 1.0,
         fontFace: 'Montserrat',
         fontSize: 25,
         bold: true,
         color: INK,
       });
-
-      slide.addShape('roundRect', {
-        x: 0.6,
-        y: 2.05,
-        w: 7.1,
-        h: 1.55,
-        fill: { color: WHITE },
-        line: { color: ORANGE, width: 2 },
-        rectRadius: 0.16,
-      });
-      slide.addText(s.subtitle || '', {
-        x: 0.88,
-        y: 2.22,
-        w: 6.55,
-        h: 1.22,
-        fontFace: 'Inter',
-        fontSize: 14,
-        bold: true,
-        color: INK,
-        valign: 'middle',
-      });
-
-      (s.bullets || []).forEach((b, idx) => {
-        slide.addText(`▸  ${b}`, {
-          x: 0.65,
-          y: 3.88 + idx * 0.68,
-          w: 7.0,
-          h: 0.58,
+      if (s.subtitle) {
+        slide.addText(s.subtitle, {
+          x: 0.9,
+          y: 2.4,
+          w: hasImg ? 6.8 : 10.8,
+          h: 1.15,
           fontFace: 'Inter',
-          fontSize: 12,
+          fontSize: 14,
           color: GRAY,
         });
-      });
-
-      if (s.highlightBox) {
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y: 6.0,
-          w: 7.1,
-          h: 0.72,
-          fill: { color: INK },
-          rectRadius: 0.12,
-        });
-        slide.addText(s.highlightBox, {
-          x: 0.85,
-          y: 6.1,
-          w: 6.6,
-          h: 0.52,
-          fontFace: 'Montserrat',
-          fontSize: 11.5,
-          bold: true,
-          color: WHITE,
-          valign: 'middle',
+      }
+      if (s.bullets && s.bullets.length > 0) {
+        s.bullets.slice(0, 4).forEach((b, idx) => {
+          const y = 3.55 + idx * 0.72;
+          slide.addText(`0${idx + 1}   ${b}`, {
+            x: 0.9,
+            y,
+            w: hasImg ? 6.8 : 10.8,
+            h: 0.6,
+            fontFace: 'Inter',
+            fontSize: 13,
+            color: INK,
+          });
         });
       }
-
-      const img = renderEditorialGraphicDataUrl('action');
-      if (img) {
-        slide.addImage({ data: img, x: 8.0, y: 1.45, w: 4.75, h: 3.55 });
+      if (s.imageUrl) {
+        const imgData = await loadPublicImageAsDataUrl(s.imageUrl);
+        if (imgData) {
+          slide.addImage({
+            data: imgData,
+            x: 8.1,
+            y: 1.6,
+            w: 4.5,
+            h: 4.4,
+            sizing: { type: 'cover', w: 4.5, h: 4.4 },
+          });
+        }
       }
-      continue;
     }
-
-    // Default clean VIVA layout (case_or_dilemma, objections, mistakes)
-    slide.background = { color: WHITE };
-    addVivaHeaderFooter(slide, s.kicker, s.number, total);
-
-    slide.addText(s.title, {
-      x: 0.6,
-      y: 1.08,
-      w: 12.1,
-      h: 0.85,
-      fontFace: 'Montserrat',
-      fontSize: 23,
-      bold: true,
-      color: INK,
-    });
-
-    if (s.subtitle) {
-      slide.addShape('roundRect', {
-        x: 0.6,
-        y: 2.1,
-        w: 12.1,
-        h: 2.6,
-        fill: { color: CREAM },
-        line: { color: 'E6E2DC', width: 1 },
-        rectRadius: 0.16,
-      });
-      slide.addText(s.subtitle, {
-        x: 0.95,
-        y: 2.35,
-        w: 11.4,
-        h: 2.1,
-        fontFace: 'Inter',
-        fontSize: 15.5,
-        color: INK,
-        valign: 'middle',
-      });
-    }
-
-    if (s.bullets && s.bullets.length > 0) {
-      s.bullets.forEach((b, idx) => {
-        const y = 2.1 + idx * 1.05;
-        slide.addShape('roundRect', {
-          x: 0.6,
-          y,
-          w: 12.1,
-          h: 0.88,
-          fill: { color: idx % 2 === 0 ? CREAM : SOFT_ORANGE },
-          rectRadius: 0.12,
-        });
-        slide.addText(`0${idx + 1}`, {
-          x: 0.82,
-          y: y + 0.2,
-          w: 0.5,
-          h: 0.45,
-          fontFace: 'Montserrat',
-          fontSize: 14,
-          bold: true,
-          color: ORANGE_DARK,
-        });
-        slide.addText(b, {
-          x: 1.4,
-          y: y + 0.14,
-          w: 11.0,
-          h: 0.6,
-          fontFace: 'Inter',
-          fontSize: 13,
-          color: INK,
-          valign: 'middle',
-        });
-      });
-    }
-
-    if (s.highlightBox) {
-      slide.addShape('roundRect', {
-        x: 0.6,
-        y: 5.55,
-        w: s.imageUrl ? 7.4 : 12.1,
-        h: 1.0,
-        fill: { color: INK },
-        rectRadius: 0.14,
-      });
-      slide.addText(s.highlightBox, {
-        x: 0.9,
-        y: 5.7,
-        w: s.imageUrl ? 6.8 : 11.5,
-        h: 0.7,
-        fontFace: 'Inter',
-        fontSize: 12.5,
-        bold: true,
-        color: WHITE,
-        valign: 'middle',
-      });
-    }
-
-    if (s.imageUrl) {
-      slide.addImage({
-        data: s.imageUrl,
-        x: 8.35,
-        y: 1.45,
-        w: 4.4,
-        h: 4.9,
-        sizing: { type: 'contain', w: 4.4, h: 4.9 },
-      });
-    }
+    addFooter(false);
   }
 
-  const safeTitle = (draft.topic || 'Aula_Universidade_VIVA')
+  const safeTitle = (draft.topic || 'Aula_VIVA')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]+/g, '_')

@@ -11,13 +11,12 @@ import {
 } from 'lucide-react';
 import { GeneratedBlueprint, LessonDraft } from '../types/viva';
 import {
-  CHALLENGE_OPTIONS,
   EXPERIENCE_OPTIONS,
   FEELING_OPTIONS,
   INTERACTION_OPTIONS,
-  LIMITATION_OPTIONS,
 } from '../data/projects';
 import { recommendActivityWithGeminiApi } from '../engine/pedagogicalEngine';
+import { VoiceMicButton } from './VoiceMicButton';
 
 interface Phase2StepsProps {
   step: 4 | 5 | 6;
@@ -125,8 +124,12 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
           {sub4 === 1 && (
             <>
               <h1 className="mt-2 font-display text-2xl font-extrabold text-[#1A1A1A]">
-                Quais conhecimentos-chave precisam entrar?
+                Quais assuntos essenciais precisam entrar?
               </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#66676B]">
+                Conceitos, critérios ou regras técnicas que o participante precisa entender para aplicar.{' '}
+                <span className="text-[#4A4A4F]">Ex.: os 3 pilares do atendimento VIVA.</span>
+              </p>
 
               <div className="mt-5 space-y-2">
                 {draft.knowledgeTopics.map((k, idx) => (
@@ -154,7 +157,7 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                     </button>
                   </div>
                 ))}
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <input
                     type="text"
                     value={newTopic}
@@ -166,8 +169,12 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                         setNewTopic('');
                       }
                     }}
-                    placeholder="+ Novo tópico..."
-                    className="flex-1 rounded-xl border border-dashed border-black/15 px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
+                    placeholder="+ Novo conhecimento-chave..."
+                    className="min-w-[200px] flex-1 rounded-xl border border-dashed border-black/15 px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
+                  />
+                  <VoiceMicButton
+                    compact
+                    onTranscript={(txt) => setNewTopic((prev) => (prev ? prev + ' ' : '') + txt)}
                   />
                   <button
                     type="button"
@@ -184,19 +191,32 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
               </div>
 
               <div className="mt-5 rounded-2xl border border-black/8 bg-[#FAF8F5] p-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-bold text-[#1A1A1A]">
                     Quais exemplos, casos reais ou evidências você pode compartilhar para demonstrar como isso funciona na prática?
                   </label>
-                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#C84500]">
-                    <input
-                      type="checkbox"
-                      checked={draft.noEvidenceAvailable}
-                      onChange={(e) => onUpdate({ noEvidenceAvailable: e.target.checked })}
-                      className="accent-[#C84500]"
-                    />
-                    Não tenho
-                  </label>
+                  <div className="flex items-center gap-2">
+                    {!draft.noEvidenceAvailable && (
+                      <VoiceMicButton
+                        compact
+                        onTranscript={(txt) =>
+                          onUpdate({
+                            contentContext:
+                              (draft.contentContext ? draft.contentContext + ' ' : '') + txt,
+                          })
+                        }
+                      />
+                    )}
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#C84500]">
+                      <input
+                        type="checkbox"
+                        checked={draft.noEvidenceAvailable}
+                        onChange={(e) => onUpdate({ noEvidenceAvailable: e.target.checked })}
+                        className="accent-[#C84500]"
+                      />
+                      Não tenho
+                    </label>
+                  </div>
                 </div>
                 {!draft.noEvidenceAvailable && (
                   <textarea
@@ -280,10 +300,14 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
           {sub4 === 3 && (
             <>
               <h1 className="mt-2 font-display text-2xl font-extrabold text-[#1A1A1A]">
-                Quer sugerir a sequência de passos? (opcional)
+                Existe um passo a passo na rotina do participante? (opcional)
               </h1>
-              <p className="mt-1 text-sm text-[#66676B]">
-                Se preferir, deixe em branco — a IA organiza o melhor caminho no Plano de Aula a partir dos tópicos que você informou.
+              <p className="mt-1.5 text-sm leading-relaxed text-[#66676B]">
+                A ordem prática que ele executa no trabalho.{' '}
+                <span className="text-[#4A4A4F]">
+                  Ex.: 1º diagnóstico → 2º proposta → 3º negociação.
+                </span>{' '}
+                Se deixar em branco, a IA monta o caminho.
               </p>
 
               <div className="mt-5 space-y-2.5">
@@ -535,9 +559,17 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#1A1A1A]">
-                    Por que esse conteúdo é importante para os participantes neste momento?
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#1A1A1A]">
+                      Por que esse conteúdo é importante para os participantes neste momento? *
+                    </label>
+                    <VoiceMicButton
+                      compact
+                      onTranscript={(txt) =>
+                        onUpdate({ whyNow: (draft.whyNow ? draft.whyNow + ' ' : '') + txt })
+                      }
+                    />
+                  </div>
                   <input
                     type="text"
                     value={draft.whyNow}
@@ -548,14 +580,28 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#1A1A1A]">
-                    Quais experiências ou conhecimentos dão credibilidade às práticas que serão apresentadas?
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#1A1A1A]">
+                      O que dá credibilidade a este conteúdo? *
+                    </label>
+                    <VoiceMicButton
+                      compact
+                      onTranscript={(txt) =>
+                        onUpdate({
+                          credibilitySource:
+                            (draft.credibilitySource ? draft.credibilitySource + ' ' : '') + txt,
+                        })
+                      }
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-[#66676B]">
+                    Ex.: vivência na área, resultados na rede ou manual oficial da VIVA.
+                  </p>
                   <input
                     type="text"
                     value={draft.credibilitySource}
                     onChange={(e) => onUpdate({ credibilitySource: e.target.value })}
-                    placeholder="Ex.: Experiência prática da área, resultados observados na rede, referências reais..."
+                    placeholder="Conte de onde vem a força e a confiabilidade deste conteúdo..."
                     className="mt-1.5 w-full rounded-2xl border border-black/10 bg-[#FAF8F5] px-4 py-2.5 text-xs focus:border-[#C84500] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -563,9 +609,20 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
             </>
           ) : (
             <>
-              <h1 className="mt-2 font-display text-2xl font-extrabold text-[#1A1A1A]">
-                Qual é a grande virada de chave da aula?
-              </h1>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <h1 className="font-display text-2xl font-extrabold text-[#1A1A1A]">
+                  Qual é a grande virada de chave da aula?
+                </h1>
+                <VoiceMicButton
+                  label="Falar"
+                  onTranscript={(txt) =>
+                    onUpdate({ keyShift: (draft.keyShift ? draft.keyShift + ' ' : '') + txt })
+                  }
+                />
+              </div>
+              <p className="mt-1 text-xs text-[#66676B]">
+                Aquela 1 frase que faz o público pensar “eu estava olhando isso do jeito errado até hoje”.
+              </p>
 
               <div className="mt-5 space-y-5">
                 <textarea
@@ -686,20 +743,21 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
     );
   }
 
-  // CAIXINHA 06 · METODOLOGIAS EDUCACIONAIS (2 micro-telas visuais!)
+  // CAIXINHA 06 · PLANO DE AULA PRELIMINAR + ATIVIDADE PRÁTICA (sem perguntas ambíguas!)
   const mec = blueprint.primaryMechanic;
 
   return (
     <div className="mx-auto max-w-2xl py-4">
       <div className="mb-4 flex items-center justify-center gap-2">
         {[
-          { n: 1 as const, lbl: 'Escolher formato' },
-          { n: 2 as const, lbl: 'Prática Recomendada' },
+          { n: 1 as const, lbl: 'Plano de Aula e Formato' },
+          { n: 2 as const, lbl: 'Atividade Prática' },
         ].map((t) => (
           <button
             key={t.n}
+            type="button"
             onClick={() => setSub6(t.n)}
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
               sub6 === t.n ? 'bg-[#1A1A1A] text-white' : 'bg-white text-[#75767A]'
             }`}
           >
@@ -709,24 +767,55 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
       </div>
 
       <div className="rounded-3xl border border-black/8 bg-white p-6 shadow-sm sm:p-8">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#FC5B00]">
-          06 · Metodologias Educacionais ({sub6} de 2)
+        <span className="text-xs font-bold uppercase tracking-wider text-[#C84500]">
+          06 · Plano de Aula e Prática ({sub6} de 2)
         </span>
 
         {sub6 === 1 ? (
           <>
             <h1 className="mt-2 font-display text-2xl font-extrabold text-[#1A1A1A]">
-              Que tipo de prática combina com essa aula?
+              Revise o Plano de Aula antes de escolher a dinâmica
             </h1>
-            <p className="mt-1 text-sm text-[#75767A]">
-              Clique nos cartões — a IA escolhe a melhor dinâmica ativa.
+            <p className="mt-1 text-xs text-[#66676B]">
+              Confira o resumo do que você estruturou até aqui e escolha como o grupo vai praticar esse conteúdo.
             </p>
+
+            {/* Prévia do Plano de Aula antes da dinâmica */}
+            <div className="mt-4 rounded-2xl border border-[#C84500]/20 bg-[#FFF8F3] p-4 text-xs space-y-2">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#C84500]">
+                Prévia do Plano de Aula (em construção)
+              </div>
+              <div>
+                <strong>Objetivo / Destino:</strong> {blueprint.refinedRoma}
+              </div>
+              {draft.knowledgeTopics.length > 0 && (
+                <div>
+                  <strong>Conhecimentos-chave:</strong> {draft.knowledgeTopics.join(' · ')}
+                </div>
+              )}
+              <div>
+                <strong>Duração prevista:</strong> {blueprint.totalMinutes} min
+              </div>
+            </div>
 
             <div className="mt-5 space-y-5">
               <div>
-                <label className="text-xs font-bold text-[#1A1A1A]">
-                  Em quais situações reais os participantes precisarão aplicar o que aprenderam?
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[#1A1A1A]">
+                    Em quais situações reais do trabalho eles vão aplicar esse conteúdo? *
+                  </label>
+                  <VoiceMicButton
+                    compact
+                    onTranscript={(txt) =>
+                      onUpdate({
+                        realApplicationSituations:
+                          (draft.realApplicationSituations
+                            ? draft.realApplicationSituations + ' '
+                            : '') + txt,
+                      })
+                    }
+                  />
+                </div>
                 <input
                   type="text"
                   value={draft.realApplicationSituations}
@@ -737,41 +826,16 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
               </div>
 
               <div>
-                <div className="text-xs font-bold text-[#1A1A1A]">Desafio principal do aluno</div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {CHALLENGE_OPTIONS.map((opt) => {
-                    const active = draft.challengeTypes.includes(opt);
-                    return (
-                      <button
-                        key={opt}
-                        onClick={() =>
-                          onUpdate({
-                            challengeTypes: toggleMulti(draft.challengeTypes, opt),
-                            selectedMechanicAltIndex: 0,
-                            timelineBlocks: [],
-                          })
-                        }
-                        className={`rounded-xl border-2 px-3.5 py-2.5 text-left text-xs font-bold transition ${
-                          active
-                            ? 'border-[#FC5B00] bg-[#FFF8F3] text-[#C84500]'
-                            : 'border-black/8 bg-white text-[#1A1A1A] hover:border-black/25'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
+                <div className="text-xs font-bold text-[#1A1A1A]">
+                  Qual tipo de vivência prática combina melhor com esse conteúdo? *
                 </div>
-              </div>
-
-              <div>
-                <div className="text-xs font-bold text-[#1A1A1A]">Vivência mais próxima do real</div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {EXPERIENCE_OPTIONS.map((opt) => {
                     const active = draft.practicalExperiences.includes(opt);
                     return (
                       <button
                         key={opt}
+                        type="button"
                         onClick={() =>
                           onUpdate({
                             practicalExperiences: toggleMulti(draft.practicalExperiences, opt),
@@ -779,9 +843,9 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                             timelineBlocks: [],
                           })
                         }
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                        className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                           active
-                            ? 'border-[#FC5B00] bg-[#FC5B00] text-white'
+                            ? 'border-[#C84500] bg-[#C84500] text-white'
                             : 'border-black/10 bg-[#FAF8F5] text-[#1A1A1A]'
                         }`}
                       >
@@ -793,7 +857,9 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
               </div>
 
               <div>
-                <div className="text-xs font-bold text-[#1A1A1A]">Como vão interagir? (Presencial ou Online)</div>
+                <div className="text-xs font-bold text-[#1A1A1A]">
+                  Como você prefere que os participantes interajam? *
+                </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {INTERACTION_OPTIONS.map((opt) => {
                     const active = draft.interactionModes.includes(opt);
@@ -809,33 +875,6 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
                         className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
                           active
                             ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white'
-                            : 'border-black/10 bg-white text-[#66676B] hover:border-black/25'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs font-bold text-[#1A1A1A]">Formato e limitações a considerar</div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {LIMITATION_OPTIONS.map((opt) => {
-                    const active = draft.resourceLimitations.includes(opt);
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() =>
-                          onUpdate({
-                            resourceLimitations: toggleMulti(draft.resourceLimitations, opt),
-                          })
-                        }
-                        className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                          active
-                            ? 'border-[#C84500] bg-[#FFF1E8] text-[#C84500]'
                             : 'border-black/10 bg-white text-[#66676B] hover:border-black/25'
                         }`}
                       >
@@ -930,9 +969,17 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
 
             {/* Pedido livre à IA para ajustar ou sugerir exatamente a atividade desejada */}
             <div className="mt-4 rounded-2xl border border-black/8 bg-[#FAF8F5] p-3.5">
-              <label className="text-xs font-bold text-[#1A1A1A]">
-                Quer ajustar esta atividade ou pedir uma específica para a IA montar tudo pronto?
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[#1A1A1A]">
+                  Quer ajustar esta atividade ou pedir uma específica para a IA montar tudo pronto?
+                </label>
+                <VoiceMicButton
+                  compact
+                  onTranscript={(txt) =>
+                    setCustomActivityPrompt((prev) => (prev ? prev + ' ' : '') + txt)
+                  }
+                />
+              </div>
               <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <input
                   type="text"
@@ -998,7 +1045,6 @@ export const Phase2Steps: React.FC<Phase2StepsProps> = ({
               if (sub6 === 1) {
                 const missing: string[] = [];
                 if (!draft.realApplicationSituations.trim()) missing.push('situações reais de aplicação');
-                if (draft.challengeTypes.length === 0) missing.push('desafio principal');
                 if (draft.practicalExperiences.length === 0) missing.push('vivência prática');
                 if (draft.interactionModes.length === 0) missing.push('como vão interagir');
                 if (missing.length > 0) {

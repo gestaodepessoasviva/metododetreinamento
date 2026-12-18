@@ -7,7 +7,6 @@ import {
   Trash2,
   Check,
   Sparkles,
-  HelpCircle,
   RotateCcw,
 } from 'lucide-react';
 import {
@@ -18,7 +17,12 @@ import {
   LivingMemoryState,
 } from '../types/viva';
 import { evaluateRomaDSA, generateRomaCandidates } from '../data/formulaLancamentoIntelligence';
-import { generateRomaWithGeminiApi } from '../engine/pedagogicalEngine';
+import {
+  generateAvatarSuggestionsWithGeminiApi,
+  generateRomaWithGeminiApi,
+  RomaDsaSuggestion,
+} from '../engine/pedagogicalEngine';
+import { VoiceMicButton } from './VoiceMicButton';
 import {
   CLIENT_OBJECTIONS_VIVA,
   SELLER_OBJECTIONS_VIVA,
@@ -64,9 +68,12 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
   onPrev,
   onNext,
 }) => {
-  const [showTip, setShowTip] = useState(false);
   const [romaOptions, setRomaOptions] = useState<{ label: string; angle: string; text: string }[]>([]);
+  const [romaDsaResult, setRomaDsaResult] = useState<RomaDsaSuggestion | null>(null);
+  const [showDsaDetails, setShowDsaDetails] = useState(false);
+  const [manualRomaMode, setManualRomaMode] = useState(false);
   const [loadingRoma, setLoadingRoma] = useState(false);
+  const [loadingAvatarAI, setLoadingAvatarAI] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   const [newObjText, setNewObjText] = useState('');
   const [newObjSit, setNewObjSit] = useState('');
@@ -90,11 +97,17 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
       if (!hasInput) return;
       setLoadingRoma(true);
       setStepError(null);
+      setShowDsaDetails(false);
       try {
         if (apiKey && apiKey.trim()) {
-          const aiOpts = await generateRomaWithGeminiApi(apiKey, draft);
-          if (aiOpts && aiOpts.length > 0) {
-            setRomaOptions(aiOpts);
+          const aiResult = await generateRomaWithGeminiApi(apiKey, draft);
+          if (aiResult && aiResult.recommendedRoma) {
+            setRomaDsaResult(aiResult);
+            setRomaOptions([]);
+            onUpdate({
+              romaRefined: aiResult.recommendedRoma,
+              romaAcceptedRefinement: true,
+            });
             setLoadingRoma(false);
             return;
           }
@@ -102,13 +115,16 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
       } catch {
         // fallback local se a API falhar
       }
-      setRomaOptions(
-        generateRomaCandidates({
-          fromState: draft.romaFromState,
-          toState: draft.romaToState,
-          rawIntent: draft.romaInitialIntent,
-        })
-      );
+      setRomaDsaResult(null);
+      const localCands = generateRomaCandidates({
+        fromState: draft.romaFromState,
+        toState: draft.romaToState,
+        rawIntent: draft.romaInitialIntent,
+      });
+      setRomaOptions(localCands);
+      if (localCands[0]?.text) {
+        onUpdate({ romaRefined: localCands[0].text, romaAcceptedRefinement: true });
+      }
       setLoadingRoma(false);
     };
 
@@ -125,87 +141,55 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
       onNext();
     };
 
+    const showFinalBox = Boolean(currentRoma.trim() || romaDsaResult || romaOptions.length > 0 || manualRomaMode);
+
     return (
       <div className="mx-auto max-w-2xl py-4">
         <div className="rounded-3xl border border-black/8 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#C84500]">
-              01 · ROMA (Destino do Treinamento)
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowTip((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#66676B] hover:text-[#1A1A1A]"
-            >
-              <HelpCircle className="h-3.5 w-3.5" /> O que é ROMA?
-            </button>
-          </div>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#C84500]">
+            01 · Destino da aula (ROMA)
+          </span>
 
-          <h1 className="mt-3 font-display text-2xl font-extrabold leading-snug text-[#1A1A1A]">
-            Qual transformação prática você quer provocar nos participantes?
+          <h1 className="mt-2 font-display text-2xl font-extrabold leading-snug text-[#1A1A1A]">
+            O que o participante vai conquistar na prática?
           </h1>
-          <p className="mt-1 text-sm text-[#66676B]">
-            Se eles saírem aplicando apenas uma coisa diferente amanhã, qual seria?
+          <p className="mt-1.5 text-sm leading-relaxed text-[#66676B]">
+            Foque no resultado real na rotina dele — não no curso ou na ferramenta.{' '}
+            <span className="text-[#4A4A4F]">
+              Ex.: “ter mais serenidade”, e não “aprender a meditar”.
+            </span>
           </p>
 
-          {showTip && (
-            <div className="mt-3 space-y-1 rounded-xl bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#66676B]">
-              <p>
-                <strong>ROMA é o destino, não o meio.</strong> Evite citar o curso, ferramenta, slides ou tempo (ex.: "em 90 min").
-              </p>
-              <p>
-                Ex.: em vez de <em>"aprender a meditar"</em> (meio), a ROMA é{' '}
-                <strong>"ter mais serenidade no dia a dia"</strong> (destino).
-              </p>
+          {/* ÚNICA caixa inicial — leve e direta */}
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-[#1A1A1A]">
+                Conte com suas palavras <span className="text-[#C84500]">*</span>
+              </label>
+              <VoiceMicButton
+                label="Falar"
+                onTranscript={(txt) => {
+                  onUpdate({
+                    romaInitialIntent:
+                      (draft.romaInitialIntent ? draft.romaInitialIntent + ' ' : '') + txt,
+                  });
+                  setStepError(null);
+                }}
+              />
             </div>
-          )}
-
-          {/* Pergunta principal obrigatória */}
-          <div className="mt-5">
-            <label className="text-xs font-bold text-[#1A1A1A]">
-              Transformação desejada <span className="text-[#C84500]">*</span>
-            </label>
             <textarea
-              rows={3}
+              rows={4}
               value={draft.romaInitialIntent}
               onChange={(e) => {
                 onUpdate({ romaInitialIntent: e.target.value });
                 setStepError(null);
               }}
-              placeholder="Descreva o resultado concreto que você quer ver nos participantes após este treinamento..."
-              className="mt-1.5 w-full rounded-2xl border border-black/15 bg-[#FAF8F5] p-3.5 text-sm leading-relaxed text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
+              placeholder="Ex.: Quero que o franqueado consiga olhar o fluxo de caixa e perceber antes quando vai faltar dinheiro..."
+              className="mt-1.5 w-full rounded-2xl border border-black/15 bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
             />
           </div>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl bg-[#FAF8F5] p-3.5">
-              <label className="text-[11px] font-bold text-[#66676B]">
-                De onde eles estão saindo?
-              </label>
-              <input
-                type="text"
-                value={draft.romaFromState || ''}
-                onChange={(e) => onUpdate({ romaFromState: e.target.value })}
-                placeholder="Situação ou trava atual..."
-                className="mt-1 w-full bg-transparent text-xs font-medium text-[#1A1A1A] focus:outline-none"
-              />
-            </div>
-            <div className="rounded-2xl bg-[#FAF8F5] p-3.5">
-              <label className="text-[11px] font-bold text-[#66676B]">
-                Para onde vão chegar?
-              </label>
-              <input
-                type="text"
-                value={draft.romaToState || ''}
-                onChange={(e) => onUpdate({ romaToState: e.target.value })}
-                placeholder="Novo comportamento ou resultado..."
-                className="mt-1 w-full bg-transparent text-xs font-medium text-[#1A1A1A] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Botão claro que chama a IA real para redigir 3 ROMAs impecáveis */}
-          <div className="mt-4">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               disabled={!hasInput || loadingRoma}
@@ -213,93 +197,130 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1A1A1A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-35"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#FF9E66]" />
-              {loadingRoma
-                ? 'A IA está lapidando 3 opções de ROMA...'
-                : 'Gerar sugestões de ROMA com IA'}
+              {loadingRoma ? 'Gerando ROMA...' : 'Gerar ROMA com IA'}
             </button>
+
+            {!showFinalBox && (
+              <button
+                type="button"
+                onClick={() => setManualRomaMode(true)}
+                className="cursor-pointer text-xs font-semibold text-[#66676B] underline-offset-2 hover:text-[#1A1A1A] hover:underline"
+              >
+                Escrever minha ROMA direto
+              </button>
+            )}
           </div>
 
-          {romaOptions.length > 0 && (
-            <div className="mt-4 space-y-2 rounded-2xl border border-black/10 bg-[#FAF8F5] p-4">
-              <div className="text-xs font-bold text-[#1A1A1A]">
-                Escolha uma sugestão para usar como base (você pode ajustar o texto abaixo):
-              </div>
-              {romaOptions.map((cand) => (
-                <button
-                  key={cand.label}
-                  type="button"
-                  onClick={() => {
-                    onUpdate({ romaRefined: cand.text, romaAcceptedRefinement: true });
-                    setStepError(null);
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-black/8 bg-white p-3.5 text-left transition hover:border-[#C84500] hover:bg-[#FFF8F3]"
-                >
-                  <div>
-                    <div className="text-[11px] font-bold text-[#C84500]">{cand.label}</div>
-                    <div className="mt-0.5 text-xs font-semibold leading-relaxed text-[#1A1A1A]">
-                      {cand.text}
-                    </div>
+          {/* Caixa limpa da ROMA final — só aparece depois de gerar ou se escolher escrever direto */}
+          {showFinalBox && (
+            <div className="mt-5 rounded-2xl border border-[#C84500]/25 bg-[#FFF8F3] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[#1A1A1A]">
+                  ROMA final <span className="text-[#C84500]">*</span>
+                </label>
+                {dsa && (
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        dsa.isDestination
+                          ? 'bg-[#E8F5E9] text-[#2E7D32]'
+                          : 'bg-[#FDECEA] text-[#C62828]'
+                      }`}
+                    >
+                      {dsa.isDestination ? '✓ Destino' : '✕ Contém meio'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        dsa.isSimple
+                          ? 'bg-[#E8F5E9] text-[#2E7D32]'
+                          : 'bg-[#FFF3CD] text-[#856404]'
+                      }`}
+                    >
+                      {dsa.isSimple ? '✓ Simples' : '· Simplificar'}
+                    </span>
                   </div>
-                  <span className="shrink-0 rounded-lg bg-[#FAF8F5] px-2.5 py-1 text-[11px] font-bold text-[#1A1A1A]">
-                    Usar
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+                )}
+              </div>
 
-          {/* ROMA final editável e obrigatória */}
-          <div className="mt-5 rounded-2xl border border-black/10 bg-[#FFF8F3] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-[#1A1A1A]">
-                Frase final da ROMA <span className="text-[#C84500]">*</span>
-              </label>
-              {dsa && (
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      dsa.isDestination ? 'bg-[#E8F5E9] text-[#2E7D32]' : 'bg-[#FDECEA] text-[#C62828]'
-                    }`}
+              <textarea
+                rows={2}
+                value={currentRoma}
+                onChange={(e) => {
+                  onUpdate({
+                    romaRefined: e.target.value,
+                    romaAcceptedRefinement: Boolean(e.target.value.trim()),
+                  });
+                  setStepError(null);
+                }}
+                placeholder="Ajuste a frase final da ROMA se quiser..."
+                className="mt-2 w-full rounded-xl border border-black/10 bg-white p-3 text-sm font-semibold text-[#1A1A1A] focus:border-[#C84500] focus:outline-none"
+              />
+
+              {/* Alternativas compactas em 1 clique */}
+              {(romaDsaResult?.alternatives.length || romaOptions.length > 1) ? (
+                <div className="mt-3 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[#66676B]">
+                    Ou testar outro ângulo:
+                  </div>
+                  {(romaDsaResult ? romaDsaResult.alternatives : romaOptions.slice(1)).map((cand) => (
+                    <button
+                      key={cand.label}
+                      type="button"
+                      onClick={() => {
+                        onUpdate({ romaRefined: cand.text, romaAcceptedRefinement: true });
+                        setStepError(null);
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-black/8 bg-white px-3 py-2 text-left text-xs font-medium text-[#1A1A1A] transition hover:border-[#C84500]"
+                    >
+                      <span>{cand.text}</span>
+                      <span className="shrink-0 text-[11px] font-bold text-[#C84500]">Usar</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Análise DSA completa recolhida por padrão (abre sob demanda) */}
+              {romaDsaResult && (
+                <div className="mt-3 border-t border-black/8 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowDsaDetails((v) => !v)}
+                    className="cursor-pointer text-[11px] font-bold text-[#C84500] hover:underline"
                   >
-                    {dsa.isDestination ? '✓ Destino' : '✕ Contém meio/veículo'}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      dsa.isSimple ? 'bg-[#E8F5E9] text-[#2E7D32]' : 'bg-[#FFF3CD] text-[#856404]'
-                    }`}
-                  >
-                    {dsa.isSimple ? '✓ Simples' : '· Simplificar'}
-                  </span>
+                    {showDsaDetails ? 'Ocultar análise DSA' : 'Ver análise DSA e contribuição da aula'}
+                  </button>
+                  {showDsaDetails && (
+                    <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-[#4A4A4F]">
+                      {romaDsaResult.transformedInsight && (
+                        <div>
+                          <strong className="text-[#1A1A1A]">Transformação: </strong>
+                          {romaDsaResult.transformedInsight}
+                        </div>
+                      )}
+                      {romaDsaResult.dsaJustification && (
+                        <div>
+                          <strong className="text-[#1A1A1A]">Por que funciona (DSA): </strong>
+                          {romaDsaResult.dsaJustification}
+                        </div>
+                      )}
+                      {romaDsaResult.lessonContribution && (
+                        <div>
+                          <strong className="text-[#1A1A1A]">Contribuição desta aula: </strong>
+                          {romaDsaResult.lessonContribution}
+                        </div>
+                      )}
+                      {romaDsaResult.pointToConfirm && (
+                        <div className="rounded-lg bg-white px-2.5 py-1.5 text-[#8C3200]">
+                          <strong>Ponto a confirmar: </strong>
+                          {romaDsaResult.pointToConfirm}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-            <textarea
-              rows={2}
-              value={currentRoma}
-              onChange={(e) => {
-                onUpdate({
-                  romaRefined: e.target.value,
-                  romaAcceptedRefinement: Boolean(e.target.value.trim()),
-                });
-                setStepError(null);
-              }}
-              placeholder="Clique em 'Gerar sugestões de ROMA com IA' acima ou escreva sua frase final aqui..."
-              className="mt-2 w-full rounded-xl border border-black/10 bg-white p-3 text-sm font-semibold text-[#1A1A1A] focus:border-[#C84500] focus:outline-none"
-            />
-            {dsa && (
-              <p
-                className={`mt-2 text-[11px] font-medium ${
-                  dsa.score === 3
-                    ? 'text-[#2E7D32]'
-                    : !dsa.isDestination
-                      ? 'text-[#C62828]'
-                      : 'text-[#856404]'
-                }`}
-              >
-                {dsa.feedback}
-              </p>
-            )}
-          </div>
+          )}
 
           {stepError && (
             <div className="mt-4 rounded-xl bg-[#FDECEA] px-3.5 py-2.5 text-xs font-semibold text-[#C62828]">
@@ -371,6 +392,46 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
       });
     };
 
+    const handleSuggestAvatarAI = async () => {
+      if (!apiKey || !apiKey.trim()) return;
+      setLoadingAvatarAI(true);
+      setStepError(null);
+      try {
+        const res = await generateAvatarSuggestionsWithGeminiApi(apiKey, draft);
+        if (res) {
+          const newItems: AvatarPostIt[] = [];
+          for (let i = 0; i < 10; i++) {
+            newItems.push({
+              id: `av_ai_d_${Date.now()}_${i}`,
+              dimension: DIMENSIONS[i % DIMENSIONS.length],
+              kind: 'dor',
+              text: res.pains[i] || '',
+              origin: 'hipotese',
+              focus: i < 2,
+            });
+          }
+          for (let i = 0; i < 10; i++) {
+            newItems.push({
+              id: `av_ai_a_${Date.now()}_${i}`,
+              dimension: DIMENSIONS[i % DIMENSIONS.length],
+              kind: 'aspiracao',
+              text: res.aspirations[i] || '',
+              origin: 'hipotese',
+              focus: i < 2,
+            });
+          }
+          onUpdate({
+            avatarMainComplaint: draft.avatarMainComplaint.trim() || res.mainComplaint,
+            avatarPostIts: newItems,
+          });
+        }
+      } catch {
+        // ignore
+      } finally {
+        setLoadingAvatarAI(false);
+      }
+    };
+
     const handleNextStep2 = () => {
       const missing: string[] = [];
       if (!draft.avatarDemographics.trim() && !hasAppliedBase) {
@@ -379,11 +440,11 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
       if (!draft.avatarMainComplaint.trim()) {
         missing.push('principal reclamação');
       }
-      if (filledDores < 10) {
-        missing.push(`faltam ${10 - filledDores} dor(es) para completar 10`);
+      if (filledDores < 5) {
+        missing.push(`faltam ${5 - filledDores} dor(es) (mínimo 5)`);
       }
-      if (filledAsp < 10) {
-        missing.push(`faltam ${10 - filledAsp} aspiração(ões) para completar 10`);
+      if (filledAsp < 5) {
+        missing.push(`faltam ${5 - filledAsp} aspiração(ões) (mínimo 5)`);
       }
       if (missing.length > 0) {
         setStepError(`Complete os campos obrigatórios antes de avançar: ${missing.join(' · ')}.`);
@@ -405,18 +466,18 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
                 Quem é o público deste treinamento?
               </h1>
               <p className="mt-0.5 text-xs text-[#66676B]">
-                Liste 10 dores e 10 aspirações reais — a IA organiza as dimensões automaticamente nos bastidores.
+                Tem espaço para até 10 de cada (mínimo 5 obrigatórias) — a IA organiza as dimensões automaticamente.
               </p>
             </div>
 
             <span
               className={`rounded-full px-3 py-1 text-xs font-bold ${
-                filledDores >= 10 && filledAsp >= 10
+                filledDores >= 5 && filledAsp >= 5
                   ? 'bg-[#E8F5E9] text-[#2E7D32]'
                   : 'bg-[#FFF1E8] text-[#C84500]'
               }`}
             >
-              {filledDores}/10 dores · {filledAsp}/10 aspirações
+              {filledDores}/10 dores · {filledAsp}/10 aspirações (mín. 5)
             </span>
           </div>
 
@@ -525,9 +586,22 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold text-[#1A1A1A]">
-                      Quem exatamente é o público deste treinamento? <span className="text-[#C84500]">*</span>
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-[#1A1A1A]">
+                        Quem exatamente é o público deste treinamento?{' '}
+                        <span className="text-[#C84500]">*</span>
+                      </label>
+                      <VoiceMicButton
+                        compact
+                        onTranscript={(txt) =>
+                          onUpdate({
+                            avatarDemographics:
+                              (draft.avatarDemographics ? draft.avatarDemographics + ' ' : '') +
+                              txt,
+                          })
+                        }
+                      />
+                    </div>
                     <textarea
                       rows={2}
                       value={draft.avatarDemographics}
@@ -538,36 +612,62 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
                       placeholder="Ex.: Líderes da franqueadora que vão testar e validar a nova ferramenta de criação de treinamentos..."
                       className="mt-1.5 w-full rounded-xl border border-black/10 bg-[#FAF8F5] p-2.5 text-xs text-[#1A1A1A] focus:border-[#C84500] focus:bg-white focus:outline-none"
                     />
+                    {apiKey?.trim() && (
+                      <div className="mt-2.5 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={loadingAvatarAI || !draft.avatarDemographics.trim()}
+                          onClick={() => void handleSuggestAvatarAI()}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#1A1A1A] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-black/80 disabled:opacity-40"
+                        >
+                          <Sparkles className="h-3 w-3 text-[#FF9E66]" />
+                          {loadingAvatarAI
+                            ? 'Calibrando com IA...'
+                            : 'Sugerir dores e aspirações com IA'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })()}
           </div>
 
-          {/* Principal reclamação obrigatória */}
-          <div className="mt-5 rounded-2xl bg-[#FFF8F3] p-3.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-[#C84500]">
-              Principal reclamação ou dor do público (com as palavras deles) *
-            </label>
-            <input
-              type="text"
+          {/* Principal reclamação obrigatória + microfone */}
+          <div className="mt-5 rounded-2xl bg-[#FFF8F3] p-4">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-[#C84500]">
+                Principal reclamação ou dor do público (com as palavras deles) *
+              </label>
+              <VoiceMicButton
+                compact
+                onTranscript={(txt) =>
+                  onUpdate({
+                    avatarMainComplaint:
+                      (draft.avatarMainComplaint ? draft.avatarMainComplaint + ' ' : '') + txt,
+                  })
+                }
+              />
+            </div>
+            <textarea
+              rows={2}
               value={draft.avatarMainComplaint}
               onChange={(e) => {
                 onUpdate({ avatarMainComplaint: e.target.value });
                 setStepError(null);
               }}
               placeholder="Escreva a frase que esse público costuma falar no dia a dia..."
-              className="mt-1 w-full bg-transparent text-sm font-medium text-[#1A1A1A] focus:outline-none"
+              className="mt-1.5 w-full resize-none rounded-xl border border-black/8 bg-white p-2.5 text-sm font-medium text-[#1A1A1A] focus:border-[#C84500] focus:outline-none"
             />
           </div>
 
-          {/* 2 colunas diretas: 10 Dores × 10 Aspirações (sem 5 abas!) */}
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {/* 10 Dores */}
+          {/* 2 colunas diretas com caixas grandes e confortáveis (10 espaços · mín. 5 obrigatórios) */}
+          <div className="mt-5 grid gap-5 md:grid-cols-2">
+            {/* Dores */}
             <div className="rounded-2xl bg-[#FAF8F5] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-[#C62828]">
-                  Dores ({filledDores}/10) *
+                  Dores ({filledDores}/10 · mín. 5) *
                 </span>
                 <button
                   type="button"
@@ -577,57 +677,59 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
                   <Plus className="h-3.5 w-3.5" /> Mais
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {allDores.map((item, idx) => (
                   <div
                     key={item.id}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 transition ${
-                      item.focus ? 'border-[#C84500] bg-white shadow-2xs' : 'border-black/8 bg-white'
+                    className={`flex items-start gap-2 rounded-xl border p-3 transition ${
+                      item.focus ? 'border-[#C84500] bg-white shadow-2xs' : 'border-black/10 bg-white'
                     }`}
                   >
-                    <span className="w-5 shrink-0 font-display text-[11px] font-bold text-[#C62828]/70">
+                    <span className="mt-0.5 w-5 shrink-0 font-display text-xs font-bold text-[#C62828]/80">
                       {idx + 1}.
                     </span>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       value={item.text}
                       onChange={(e) => updatePostIt(item.id, { text: e.target.value })}
                       placeholder={`Dor real #${idx + 1}...`}
-                      className="flex-1 bg-transparent text-xs text-[#1A1A1A] focus:outline-none"
+                      className="flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#1A1A1A] focus:outline-none"
                     />
-                    <button
-                      type="button"
-                      title="Marcar como foco principal"
-                      onClick={() => updatePostIt(item.id, { focus: !item.focus })}
-                      className={`cursor-pointer p-1 ${
-                        item.focus ? 'text-[#C84500]' : 'text-black/20 hover:text-[#C84500]'
-                      }`}
-                    >
-                      <Star className="h-3.5 w-3.5 fill-current" />
-                    </button>
-                    {allDores.length > 10 && (
+                    <div className="flex flex-col items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdate({
-                            avatarPostIts: draft.avatarPostIts.filter((p) => p.id !== item.id),
-                          })
-                        }
-                        className="cursor-pointer text-black/25 hover:text-[#C62828]"
+                        title="Marcar como foco principal"
+                        onClick={() => updatePostIt(item.id, { focus: !item.focus })}
+                        className={`cursor-pointer p-1 ${
+                          item.focus ? 'text-[#C84500]' : 'text-black/20 hover:text-[#C84500]'
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Star className="h-3.5 w-3.5 fill-current" />
                       </button>
-                    )}
+                      {allDores.length > 10 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdate({
+                              avatarPostIts: draft.avatarPostIts.filter((p) => p.id !== item.id),
+                            })
+                          }
+                          className="cursor-pointer text-black/25 hover:text-[#C62828]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* 10 Aspirações */}
+            {/* Aspirações */}
             <div className="rounded-2xl bg-[#FAF8F5] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-[#2E7D32]">
-                  Aspirações ({filledAsp}/10) *
+                  Aspirações ({filledAsp}/10 · mín. 5) *
                 </span>
                 <button
                   type="button"
@@ -637,47 +739,49 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
                   <Plus className="h-3.5 w-3.5" /> Mais
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {allAsps.map((item, idx) => (
                   <div
                     key={item.id}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 transition ${
-                      item.focus ? 'border-[#2E7D32] bg-white shadow-2xs' : 'border-black/8 bg-white'
+                    className={`flex items-start gap-2 rounded-xl border p-3 transition ${
+                      item.focus ? 'border-[#2E7D32] bg-white shadow-2xs' : 'border-black/10 bg-white'
                     }`}
                   >
-                    <span className="w-5 shrink-0 font-display text-[11px] font-bold text-[#2E7D32]/70">
+                    <span className="mt-0.5 w-5 shrink-0 font-display text-xs font-bold text-[#2E7D32]/80">
                       {idx + 1}.
                     </span>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       value={item.text}
                       onChange={(e) => updatePostIt(item.id, { text: e.target.value })}
                       placeholder={`Aspiração real #${idx + 1}...`}
-                      className="flex-1 bg-transparent text-xs text-[#1A1A1A] focus:outline-none"
+                      className="flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#1A1A1A] focus:outline-none"
                     />
-                    <button
-                      type="button"
-                      title="Marcar como foco principal"
-                      onClick={() => updatePostIt(item.id, { focus: !item.focus })}
-                      className={`cursor-pointer p-1 ${
-                        item.focus ? 'text-[#2E7D32]' : 'text-black/20 hover:text-[#2E7D32]'
-                      }`}
-                    >
-                      <Star className="h-3.5 w-3.5 fill-current" />
-                    </button>
-                    {allAsps.length > 10 && (
+                    <div className="flex flex-col items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdate({
-                            avatarPostIts: draft.avatarPostIts.filter((p) => p.id !== item.id),
-                          })
-                        }
-                        className="cursor-pointer text-black/25 hover:text-[#C62828]"
+                        title="Marcar como foco principal"
+                        onClick={() => updatePostIt(item.id, { focus: !item.focus })}
+                        className={`cursor-pointer p-1 ${
+                          item.focus ? 'text-[#2E7D32]' : 'text-black/20 hover:text-[#2E7D32]'
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Star className="h-3.5 w-3.5 fill-current" />
                       </button>
-                    )}
+                      {allAsps.length > 10 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdate({
+                              avatarPostIts: draft.avatarPostIts.filter((p) => p.id !== item.id),
+                            })
+                          }
+                          className="cursor-pointer text-black/25 hover:text-[#C62828]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -849,41 +953,50 @@ export const Phase1Steps: React.FC<Phase1StepsProps> = ({
           </div>
         )}
 
-        <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-dashed border-black/20 bg-[#FAF8F5] p-3.5 sm:flex-row">
-          <input
-            type="text"
-            value={newObjText}
-            onChange={(e) => setNewObjText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addObjection();
-              }
-            }}
-            placeholder='Escreva uma nova objeção (ex.: "Não tenho tempo para usar isso")'
-            className="flex-1 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
-          />
-          <input
-            type="text"
-            value={newObjSit}
-            onChange={(e) => setNewObjSit(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addObjection();
-              }
-            }}
-            placeholder="Quando isso acontece?"
-            className="flex-1 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={addObjection}
-            disabled={!newObjText.trim()}
-            className="cursor-pointer rounded-xl bg-[#1A1A1A] px-4 py-2 text-xs font-bold text-white hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            + Adicionar
-          </button>
+        <div className="mt-5 space-y-2 rounded-2xl border border-dashed border-black/20 bg-[#FAF8F5] p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-[#1A1A1A]">Adicionar nova objeção</span>
+            <VoiceMicButton
+              compact
+              onTranscript={(txt) => setNewObjText((prev) => (prev ? prev + ' ' : '') + txt)}
+            />
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={newObjText}
+              onChange={(e) => setNewObjText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addObjection();
+                }
+              }}
+              placeholder='Escreva uma nova objeção (ex.: "Não tenho tempo para usar isso")'
+              className="flex-1 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={newObjSit}
+              onChange={(e) => setNewObjSit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addObjection();
+                }
+              }}
+              placeholder="Quando isso acontece?"
+              className="flex-1 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs focus:border-[#C84500] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addObjection}
+              disabled={!newObjText.trim()}
+              className="cursor-pointer rounded-xl bg-[#1A1A1A] px-4 py-2 text-xs font-bold text-white hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              + Adicionar
+            </button>
+          </div>
         </div>
 
         {draft.objections.length > 0 && (

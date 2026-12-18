@@ -36,7 +36,7 @@ export const VIVA_PHASES: PhaseMeta[] = [
     steps: [
       { n: 4, name: 'Conteúdo', hint: 'Estruture em 3 a 5 passos claros o que leva o participante até a ROMA.' },
       { n: 5, name: 'Gatilhos e narrativa', hint: 'Escolha provas reais, histórias e gatilhos para dar ritmo e credibilidade.' },
-      { n: 6, name: 'Metodologias educacionais', hint: 'Defina a prática ativa de verdade onde o aluno decide, faz e aplica.' },
+      { n: 6, name: 'Plano de Aula e Prática', hint: 'Revise o plano de aula e escolha a atividade prática ideal para este conteúdo.' },
     ],
   },
   {
@@ -44,8 +44,8 @@ export const VIVA_PHASES: PhaseMeta[] = [
     name: 'Finalizar o treinamento',
     color: '#6B6BB0',
     steps: [
-      { n: 7, name: 'Roteiro', hint: 'Revise a arquitetura completa da aula, slides, linha do tempo e falas.' },
-      { n: 8, name: 'Materiais', hint: 'Exporte o PPT pronto no padrão VIVA, Plano de Aula, Roteiro e Guia Prático.' },
+      { n: 7, name: 'Roteiro do Facilitador', hint: 'Revise a linha do tempo, facilitadores e orientações de condução.' },
+      { n: 8, name: 'Slides e Downloads', hint: 'Revise, edite ou peça ajustes por prompt à IA e baixe o PPT, Plano de Aula e Roteiro.' },
     ],
   },
   {
@@ -65,9 +65,11 @@ export function computeStepStatuses(draft: LessonDraft): Record<number, 'done' |
 
   const doneMap: Record<number, boolean> = {
     1: Boolean((draft.romaRefined || draft.romaToState || draft.romaInitialIntent).trim()),
-    2: filledDores >= 3 && filledAsp >= 3,
+    2: filledDores >= 5 && filledAsp >= 5,
     3: draft.objections.length >= 1,
-    4: draft.stepsToRoma.filter((s) => s.title.trim()).length >= 2,
+    4:
+      draft.knowledgeTopics.filter((k) => k.trim()).length >= 1 ||
+      draft.stepsToRoma.filter((s) => s.title.trim()).length >= 1,
     5: Boolean(draft.whyNow.trim() || draft.realStory.trim() || draft.noRealStory),
     6: Boolean(draft.learningEvidence.trim() || draft.realApplicationSituations.trim()),
     7: Boolean(draft.validation3Approved || draft.timelineBlocks.length >= 2),

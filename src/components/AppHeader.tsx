@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, KeyRound, Eye, ChevronDown, LogOut } from 'lucide-react';
+import { RotateCcw, KeyRound, ChevronDown, LogOut } from 'lucide-react';
 import { GeneratedBlueprint } from '../types/viva';
 import { UserSession } from './LoginScreen';
 
@@ -17,13 +17,10 @@ interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
-  screen,
   user,
   onLogout,
   onGoProjects,
-  blueprint,
   isSimulationMode,
-  onOpenDrawer,
   onLoadClean,
   hasApiKey,
   onOpenApiModal,
@@ -61,18 +58,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         {/* Lado direito limpo */}
         <div className="flex items-center gap-2.5">
-          {screen !== 'projects' && (
-            <button
-              type="button"
-              onClick={onOpenDrawer}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-2 text-xs font-semibold text-[#1A1A1A] shadow-2xs transition hover:border-[#C84500] hover:text-[#C84500]"
-            >
-              <Eye className="h-3.5 w-3.5 text-[#C84500]" />
-              <span className="hidden sm:inline">Resumo ·</span>
-              <span className="font-bold text-[#C84500]">{blueprint.readiness.score}%</span>
-            </button>
-          )}
-
           {/* Menu discreto do perfil/opções (sem repetir o nome da marca) */}
           <div className="relative">
             <button

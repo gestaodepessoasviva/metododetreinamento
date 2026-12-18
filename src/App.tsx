@@ -6,8 +6,9 @@ import {
   INITIAL_LIVING_MEMORY,
 } from './data/demoLesson';
 import {
+  generateDeepLessonContentWithGeminiApi,
   generateSlidesWithGeminiApi,
-  refineSlidesWithPromptGeminiApi,
+  refineAllMaterialsWithPromptGeminiApi,
   generatePedagogicalBlueprint,
 } from './engine/pedagogicalEngine';
 import { AppHeader } from './components/AppHeader';
@@ -288,6 +289,7 @@ export default function App() {
       if (result && result.slides.length > 0) {
         updateDraft({
           aiGeneratedSlides: result.slides,
+          ...(result.lessonContent ? { aiLessonContent: result.lessonContent } : {}),
           aiGeneratedActivity: result.activity,
           aiGeneratedTimeline: result.timeline,
           aiGeneratedFirstAction: result.firstPracticalAction,
@@ -307,7 +309,40 @@ export default function App() {
     }
   };
 
-  const handleRefineSlidesWithPrompt = async (instruction: string) => {
+  const handleGenerateDeepContent = async (guidance?: string) => {
+    if (!apiKey.trim()) {
+      setShowApiModal(true);
+      return;
+    }
+    setIsPolishing(true);
+    setGeminiMessage(null);
+    try {
+      const content = await generateDeepLessonContentWithGeminiApi(
+        apiKey,
+        draft,
+        blueprint,
+        guidance
+      );
+      if (content) {
+        updateDraft({ aiLessonContent: content });
+        setGeminiMessage(
+          'Conteúdo aprofundado da aula pronto! Revise abaixo e, quando aprovar, clique em "Transformar em Slides".'
+        );
+        showToast('Conteúdo aprofundado da aula gerado!');
+      } else {
+        setGeminiMessage('Não foi possível gerar o conteúdo agora. Tente novamente.');
+      }
+    } catch {
+      setGeminiMessage('Erro ao conectar na IA agora. Tente novamente em alguns segundos.');
+    } finally {
+      setIsPolishing(false);
+    }
+  };
+
+  const handleRefineSlidesWithPrompt = async (
+    instruction: string,
+    target: 'all' | 'slides' | 'plan' | 'script' = 'all'
+  ) => {
     if (!apiKey.trim()) {
       setShowApiModal(true);
       return;
@@ -319,16 +354,27 @@ export default function App() {
         draft.aiGeneratedSlides && draft.aiGeneratedSlides.length > 0
           ? draft.aiGeneratedSlides
           : blueprint.slides;
-      const result = await refineSlidesWithPromptGeminiApi(
+      const currentTimeline =
+        draft.aiGeneratedTimeline && draft.aiGeneratedTimeline.length > 0
+          ? draft.aiGeneratedTimeline
+          : blueprint.timeline;
+      const result = await refineAllMaterialsWithPromptGeminiApi(
         apiKey,
         draft,
         currentSlides,
-        instruction
+        currentTimeline,
+        instruction,
+        target
       );
       if (result && result.slides.length > 0) {
-        updateDraft({ aiGeneratedSlides: result.slides });
-        setGeminiMessage(result.summary || 'Ajustes aplicados nos slides com sucesso!');
-        showToast('Slides atualizados com seu pedido!');
+        updateDraft({
+          aiGeneratedSlides: result.slides,
+          ...(result.timeline && result.timeline.length > 0
+            ? { aiGeneratedTimeline: result.timeline }
+            : {}),
+        });
+        setGeminiMessage(result.summary || 'Ajustes aplicados com sucesso!');
+        showToast('Materiais atualizados com seu pedido!');
       } else {
         setGeminiMessage('Não foi possível aplicar o ajuste. Tente reformular em 1 frase.');
       }
@@ -445,6 +491,7 @@ export default function App() {
               draft={draft}
               apiKey={apiKey}
               onUpdate={updateDraft}
+              onBackToOverview={() => setScreen('projects')}
               onNext={() => goToStep(1)}
             />
           )}
@@ -495,6 +542,7 @@ export default function App() {
                 }
               }}
               onRunGeminiPolish={handleRunGeminiPolish}
+              onGenerateDeepContent={handleGenerateDeepContent}
               onRefineWithPrompt={handleRefineSlidesWithPrompt}
               isPolishing={isPolishing}
               geminiMessage={geminiMessage}

@@ -1,5 +1,6 @@
 import {
   AcademyCut,
+  DeepLessonContent,
   GeneratedBlueprint,
   ImprovementSuggestion,
   LessonDraft,
@@ -14,6 +15,16 @@ import { PROJECTS_CATALOG } from '../data/projects';
 import { PEDAGOGICAL_MECHANICS } from '../data/mechanics';
 import { evaluateRomaDSA } from '../data/formulaLancamentoIntelligence';
 import { buildActiveMethodologiesPromptContext } from '../data/metodologiasAtivasViva';
+import { ROMA_DSA_DIRECTIVE_PROMPT } from '../data/romaDirectiveViva';
+
+export interface RomaDsaSuggestion {
+  transformedInsight: string;
+  recommendedRoma: string;
+  dsaJustification: string;
+  lessonContribution: string;
+  pointToConfirm?: string;
+  alternatives: { label: string; angle: string; text: string }[];
+}
 
 export function getProjectConfig(projectId: LessonDraft['projectId']) {
   return PROJECTS_CATALOG.find((p) => p.id === projectId) || PROJECTS_CATALOG[0];
@@ -965,8 +976,14 @@ function buildAttachmentsContext(draft: LessonDraft): string {
 /**
  * Helper resiliente de chamada ao Gemini (tenta modelos disponíveis automaticamente).
  */
-async function callGeminiJson(apiKey: string, prompt: string): Promise<string | null> {
-  const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+async function callGeminiJson(
+  apiKey: string,
+  prompt: string,
+  preferStrongModel = false
+): Promise<string | null> {
+  const models = preferStrongModel
+    ? ['gemini-2.5-pro', 'gemini-3-flash-preview', 'gemini-flash-latest']
+    : ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
   let lastStatus = 0;
 
   for (const model of models) {
@@ -992,56 +1009,122 @@ async function callGeminiJson(apiKey: string, prompt: string): Promise<string | 
 }
 
 /**
- * Gera 3 opções redondinhas de ROMA via IA Gemini (corrigindo ortografia, separando Destino ≠ Veículo
- * e seguindo a régua de Realismo VIVA + exemplos reais validados).
+ * Gera análise completa e ROMA recomendada via IA Gemini seguindo a Diretriz Oficial
+ * de Construção da ROMA (Método DSA: Destino Simples e Atrativo).
  */
 export async function generateRomaWithGeminiApi(
   apiKey: string,
   draft: LessonDraft
-): Promise<{ label: string; angle: string; text: string }[] | null> {
+): Promise<RomaDsaSuggestion | null> {
   if (!apiKey.trim()) return null;
 
-  const prompt = `Você é especialista em definir ROMAs no padrão Fórmula de Lançamento adaptado para treinamentos corporativos da VIVA Eventos.
+  const project = getProjectConfig(draft.projectId);
+  const effectiveDuration =
+    (draft.projectId === 'outro' || draft.projectId === 'tnf') && draft.customDurationMinutes
+      ? draft.customDurationMinutes
+      : project.durationMinutes;
 
-O QUE É UMA ROMA IMPECÁVEL:
-- ROMA é o DESTINO (resultado desejado na rotina real), NUNCA o veículo (não citar "curso", "aula", "ferramenta", "metodologia", "em 90 minutos", "slides").
-- Exemplos reais validados:
-  * "Emagrecer comendo de tudo" (não "aprender dieta")
-  * "Ter mais serenidade no dia a dia" (não "aprender a meditar")
-  * "Fazer adultos falarem inglês sem medo de errar" (não "aprender gramática")
-  * "Estruturar um processo comercial previsível para escalar vendas"
-- REGRA DE REALISMO VIVA: NUNCA faça promessas irreais ou mágicas ("autonomia total em 30 dias", "sem nenhum erro", "perfeito na primeira fala").
-- TOM DE VOZ: Descontraído, simples, leve, português impecável (corrija eventuais erros de digitação do rascunho) e profissional. Zero clichês de IA ("potencializar", "alavancar", "jornada transformadora", "paradigma").
+  const prompt = `${ROMA_DSA_DIRECTIVE_PROMPT}
 
-DADOS DO TREINAMENTO:
-- Tema: ${draft.topic || 'Não informado'}
-- Área: ${draft.area || 'Não informada'}
-- Contexto inicial: ${draft.audioTranscript || 'Não informado'}
-- Materiais/arquivos anexados pelo professor: ${buildAttachmentsContext(draft).slice(0, 4000)}
-- Transformação desejada (rascunho do professor): ${draft.romaInitialIntent || 'Não informado'}
-- De onde estão saindo (opcional): ${draft.romaFromState || 'Não informado'}
-- Para onde vão chegar (opcional): ${draft.romaToState || 'Não informado'}
+CONTEXTO E DIAGNÓSTICO DO ENCONTRO (APROVEITE TUDO ANTES DE SUGERIR):
+- Programa / Tipo: ${project.shortName} · Duração: ${effectiveDuration} min
+- Área / Disciplina: ${draft.area || 'Não informada'}
+- Tema da aula: ${draft.topic || 'Não informado'}
+- Nível da turma: ${draft.audienceLevel || 'Intermediário'} · Foco: ${draft.trainingFocus || 'Comportamental / prática'}
+- Público já descrito (se houver): ${draft.avatarDemographics || 'Ainda não detalhado'}
+- Regra ou detalhe técnico da VIVA: ${draft.vivaTechnicalRule || 'Nenhum informado'}
+- Contexto inicial do professor: ${draft.audioTranscript || 'Não informado'}
+- Materiais anexados (extraídos): ${buildAttachmentsContext(draft).slice(0, 3500)}
+- Ideia bruta de transformação do professor: ${draft.romaInitialIntent || 'Não informado'}
+- Situação atual (de onde estão saindo): ${draft.romaFromState || 'Não informado'}
+- Situação desejada (para onde vão chegar): ${draft.romaToState || 'Não informado'}
 
-Crie 3 opções DISTINTAS, curtas (1 frase memorável de 8 a 22 palavras), bem escritas e 100% fiéis ao contexto acima.
-Retorne APENAS JSON válido:
+TOM DE VOZ:
+- Simples, leve, descontraído e profissional (sem clichês de IA como "potencializar", "alavancar", "jornada transformadora", "paradigma").
+
+FORMATO DE ENTREGA OBRIGATÓRIO (APENAS JSON VÁLIDO):
 {
-  "options": [
-    { "label": "Opção 1 · Direta ao destino", "angle": "Curta, concreta e pé no chão", "text": "..." },
-    { "label": "Opção 2 · Antes e Depois", "angle": "Contraste natural entre a trava atual e o novo cenário", "text": "..." },
-    { "label": "Opção 3 · Leve e humana", "angle": "Linguagem próxima do dia a dia do público", "text": "..." }
+  "transformedInsight": "Transformação identificada: síntese clara (1-2 frases) do destino desejado e do encadeamento conteúdo → mudança na rotina → conquista.",
+  "recommendedRoma": "ROMA recomendada: 1 frase clara, simples, natural e atrativa que passou pelos 8 testes DSA.",
+  "dsaJustification": "Justificativa DSA: explicação breve e direta de como a ROMA recomendada atende a Destino, Simplicidade e Atratividade para este público.",
+  "lessonContribution": "Contribuição da aula: quais avanços concretos este encontro proporcionará em direção a esse destino (calibrado para a duração real).",
+  "pointToConfirm": "Ponto a confirmar (deixe string vazia \"\" se não houver hipótese relevante pendente; use apenas se faltar uma decisão real para afinar a ROMA).",
+  "alternatives": [
+    {
+      "label": "Caminho alternativo 1 · [Ângulo de posicionamento diferente]",
+      "angle": "Breve explicação do posicionamento diferente (ex.: foco em superação de barreira ou em conquista aspiracional)",
+      "text": "Frase completa da ROMA alternativa 1 (NUNCA apenas sinônimos da recomendada)"
+    },
+    {
+      "label": "Caminho alternativo 2 · [Outro ângulo de posicionamento]",
+      "angle": "Breve explicação do posicionamento diferente",
+      "text": "Frase completa da ROMA alternativa 2"
+    }
   ]
 }`;
 
   const text = await callGeminiJson(apiKey, prompt);
   if (!text) return null;
   const parsed = JSON.parse(text);
-  if (!Array.isArray(parsed.options)) return null;
+  if (!parsed?.recommendedRoma) return null;
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return parsed.options.slice(0, 3).map((o: any, i: number) => ({
-    label: String(o.label || `Opção ${i + 1}`),
-    angle: String(o.angle || ''),
-    text: String(o.text || ''),
-  }));
+  const alternatives = Array.isArray(parsed.alternatives)
+    ? parsed.alternatives
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .filter((a: any) => a && a.text)
+        .slice(0, 2)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((a: any, i: number) => ({
+          label: String(a.label || `Alternativa ${i + 1}`),
+          angle: String(a.angle || ''),
+          text: String(a.text || ''),
+        }))
+    : [];
+
+  return {
+    transformedInsight: String(parsed.transformedInsight || ''),
+    recommendedRoma: String(parsed.recommendedRoma || ''),
+    dsaJustification: String(parsed.dsaJustification || ''),
+    lessonContribution: String(parsed.lessonContribution || ''),
+    pointToConfirm: parsed.pointToConfirm ? String(parsed.pointToConfirm).trim() : '',
+    alternatives,
+  };
+}
+
+/**
+ * Gera sugestões calibradas de dores e aspirações para o público informado pelo professor
+ * (sempre marcadas como Hipótese para o professor validar, editar ou descartar).
+ */
+export async function generateAvatarSuggestionsWithGeminiApi(
+  apiKey: string,
+  draft: LessonDraft
+): Promise<{ mainComplaint: string; pains: string[]; aspirations: string[] } | null> {
+  if (!apiKey.trim()) return null;
+
+  const prompt = `Você é Designer Instrucional da VIVA Eventos.
+Com base no público e no tema abaixo, sugira hipóteses realistas de dores e aspirações para o professor revisar e ajustar (linguagem leve, humana, concreta e sem clichês de IA).
+
+- Público descrito: ${draft.avatarDemographics || 'Não especificado'}
+- Tema da aula: ${draft.topic || 'Não informado'} · Área: ${draft.area || 'Não informada'}
+- ROMA: ${draft.romaRefined || draft.romaInitialIntent || 'Não informada'}
+- Contexto inicial: ${draft.audioTranscript || 'Não informado'}
+
+Retorne APENAS JSON válido:
+{
+  "mainComplaint": "1 frase na 1ª pessoa que esse público costuma falar no dia a dia",
+  "pains": ["8 a 10 dores reais e concretas desse público ligadas ao tema"],
+  "aspirations": ["8 a 10 aspirações concretas e realistas desse público ligadas ao tema"]
+}`;
+
+  const text = await callGeminiJson(apiKey, prompt);
+  if (!text) return null;
+  const parsed = JSON.parse(text);
+  return {
+    mainComplaint: String(parsed.mainComplaint || ''),
+    pains: Array.isArray(parsed.pains) ? parsed.pains.map(String).slice(0, 10) : [],
+    aspirations: Array.isArray(parsed.aspirations) ? parsed.aspirations.map(String).slice(0, 10) : [],
+  };
 }
 
 /**
@@ -1121,8 +1204,89 @@ REGRAS:
 }
 
 /**
+ * PASSO 1 DA CRIAÇÃO: Gera o CONTEÚDO APROFUNDADO DA AULA (como um especialista real no tema,
+ * sem as amarras de layout de slide), para o professor revisar e enriquecer ANTES de virar PPT.
+ */
+export async function generateDeepLessonContentWithGeminiApi(
+  apiKey: string,
+  draft: LessonDraft,
+  blueprint: GeneratedBlueprint,
+  userGuidance?: string
+): Promise<DeepLessonContent | null> {
+  if (!apiKey.trim()) return null;
+
+  const project = getProjectConfig(draft.projectId);
+  const level = draft.audienceLevel || 'Intermediário';
+  const focus = draft.trainingFocus || 'Comportamental / prática';
+  const attachmentsText = buildAttachmentsContext(draft);
+
+  const prompt = `Você é um Especialista Sênior no tema "${draft.topic || draft.area || 'Treinamento Corporativo'}" e autor de aulas corporativas de altíssimo nível na VIVA Eventos.
+
+SUA MISSÃO (PASSO 1 — CONTEÚDO DE VERDADE, SEM AMARRAS DE SLIDE):
+Escreva o CONTEÚDO APROFUNDADO desta aula como se você fosse um especialista preparando uma aula memorável.
+ATENÇÃO CRÍTICA:
+- NÃO se limite a repetir ou resumir o que o professor escreveu no formulário! O formulário é só a direção e o recorte.
+- TRAGA REPERTÓRIO REAL E PROFUNDO sobre o tema: explique o que o conceito realmente significa, de onde surgiu / qual o contexto histórico ou prático, por que ele muda o jogo na rotina, quais são os pilares fundamentais explicados com substância, exemplos concretos e reflexões que façam a turma parar para pensar.
+- Tom de voz: humano, inteligente, leve, descontraído e profissional (ZERO clichês de IA como "no mundo atual", "potencializar", "alavancar", "jornada transformadora", "paradigma").
+- Nunca invente estatísticas ou cases fictícios atribuindo como fatos da VIVA.
+
+CONTEXTO DO PROFESSOR:
+- Programa: ${project.shortName} · Área: ${draft.area || 'Não informada'} · Tema: ${draft.topic || 'Não informado'}
+- Nível da turma: ${level} · Foco: ${focus}
+- Destino desejado (ROMA): ${blueprint.refinedRoma}
+- Público: ${draft.avatarDemographics || 'Não especificado'}
+- Principal dor do público: ${draft.avatarMainComplaint || 'Não informada'}
+- Assuntos essenciais pedidos pelo professor: ${draft.knowledgeTopics.join(' | ') || 'Livre — estruture você'}
+- Virada de chave: ${draft.keyShift || 'Não informada'}
+- Regra técnica VIVA: ${draft.vivaTechnicalRule || 'Nenhuma'}
+- Contexto inicial: ${draft.audioTranscript || 'Não informado'}
+- Materiais anexados: ${attachmentsText.slice(0, 6000)}
+${userGuidance?.trim() ? `- PEDIDO ESPECÍFICO DO PROFESSOR PARA APROFUNDAR/AJUSTAR O CONTEÚDO: ${userGuidance.trim()}` : ''}
+
+Retorne APENAS JSON válido:
+{
+  "summary": "Tese central da aula em 2 a 3 frases fortes e claras",
+  "originAndContext": "Parágrafo rico (4 a 6 frases) explicando o que é este tema, como surgiu / de onde vem e por que ele importa tanto para este público hoje",
+  "pillars": [
+    {
+      "heading": "Título claro e instigante do pilar 1",
+      "explanation": "Explicação substancial e bem escrita (3 a 5 frases) que ensina de verdade, sem frase genérica",
+      "example": "Exemplo concreto e observável da rotina real que ilustra este pilar"
+    }
+  ],
+  "keyReflections": [
+    "Reflexão ou pergunta provocativa 1 para fazer a turma pensar",
+    "Reflexão ou pergunta provocativa 2",
+    "Reflexão ou pergunta provocativa 3"
+  ]
+}`;
+
+  const text = await callGeminiJson(apiKey, prompt, true);
+  if (!text) return null;
+  const parsed = JSON.parse(text);
+  if (!parsed?.originAndContext && !Array.isArray(parsed?.pillars)) return null;
+
+  return {
+    summary: String(parsed.summary || ''),
+    originAndContext: String(parsed.originAndContext || ''),
+    pillars: Array.isArray(parsed.pillars)
+      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        parsed.pillars.slice(0, 5).map((p: any) => ({
+          heading: String(p.heading || ''),
+          explanation: String(p.explanation || ''),
+          example: String(p.example || ''),
+        }))
+      : [],
+    keyReflections: Array.isArray(parsed.keyReflections)
+      ? parsed.keyReflections.map(String).slice(0, 4)
+      : [],
+  };
+}
+
+/**
  * Geração REAL e SINCRONIZADA de toda a entrega via Gemini:
- * Slides com ESTRUTURA LIVRE (sob medida, sem molde fixo) + Atividade Prática + Linha do tempo.
+ * 1º Conteúdo Aprofundado (reusa o validado pelo professor ou gera agora)
+ * 2º Slides com LAYOUTS VARIADOS (reflexão grande, história com foto, 3 cartões, pergunta para a sala, etc.)
  */
 export async function generateSlidesWithGeminiApi(
   apiKey: string,
@@ -1130,6 +1294,7 @@ export async function generateSlidesWithGeminiApi(
   blueprint: GeneratedBlueprint
 ): Promise<{
   slides: SlideSpec[];
+  lessonContent?: DeepLessonContent;
   activity?: LessonDraft['aiGeneratedActivity'];
   timeline?: TimelineBlock[];
   firstPracticalAction?: string;
@@ -1190,16 +1355,33 @@ ${attachmentsText}
 - Elementos obrigatórios ou restrições de material: ${[draft.mandatoryElementsNote, draft.materialRestrictions].filter(Boolean).join(' | ') || 'Nenhum'}`;
 
   // =========================================================================
-  // ETAPA 1 (INVISÍVEL): CÉREBRO PEDAGÓGICO — Plano de Aula + Conteúdo + Atividade
+  // ETAPA 1 (INVISÍVEL): CÉREBRO PEDAGÓGICO — Plano de Aula + Conteúdo Rico + Atividade
   // =========================================================================
-  const stage1Prompt = `Você é Designer Instrucional Sênior da VIVA Eventos.
+  const lockedActivity = draft.aiGeneratedActivity;
+  const stage1Prompt = `Você é Especialista no Tema e Designer Instrucional Sênior da VIVA Eventos.
 TOM DE VOZ: Descontraído, simples, leve e profissional (sem corporativês nem clichês de IA como "potencializar", "alavancar", "jornada transformadora", "paradigma").
 
 SUA MISSÃO (ETAPA 1 DE 2):
-Estruturar o PLANO DE AULA, o APROFUNDAMENTO TÉCNICO DO CONTEÚDO e a ATIVIDADE PRÁTICA COMPLETA para este encontro, com total coerência com o nível da turma (${level}), o foco (${focus}), a modalidade (${effectiveModality}) e os arquivos anexados.
+Estruturar o PLANO DE AULA, o APROFUNDAMENTO REAL DO CONTEÚDO e garantir total coerência com o nível da turma (${level}), o foco (${focus}), a modalidade (${effectiveModality}) e os arquivos anexados.
 
-REGRAS:
-- Se já houver uma atividade definida pelo professor na Etapa 6 (${draft.aiGeneratedActivity ? `Atividade escolhida: ${draft.aiGeneratedActivity.name} — ${draft.aiGeneratedActivity.description}` : 'nenhuma travada ainda'}), MANTENHA E ENRIQUEÇA ELA; caso contrário, escolha e adapte a melhor do Banco Oficial (AT01–AT42).
+REGRA DE PROFUNDIDADE DE CONTEÚDO (CRÍTICO — VÁ ALÉM DO BRIEFING):
+- O que o professor escreveu é a direção e o recorte — NÃO se limite a repetir ou parafrasear só as frases dele!
+- Enriqueça de verdade o conteúdo com repertório sólido sobre o tema: explique o conceito com clareza, de onde surgiu ou por que existe quando ajudar a entender, traga reflexões práticas sobre o processo, modelos mentais úteis, exemplos concretos do dia a dia e armadilhas reais.
+- Exemplo: se a aula for sobre construir ROMA, traga o que é, como surgiu o conceito, reflexões sobre o caminho do conteúdo técnico até o destino desejado, critérios práticos de avaliação e exemplos claros.
+
+REGRAS OBRIGATÓRIAS:
+${
+  lockedActivity
+    ? `- ATIVIDADE TRAVADA PELO PROFESSOR (OBEDEÇA 100% — NÃO TROQUE O NOME NEM INVENTE OUTRA OFICINA):
+  Nome: ${lockedActivity.name}
+  Duração: ${lockedActivity.durationMinutes} min
+  Descrição: ${lockedActivity.description}
+  Comando: ${lockedActivity.participantCommand || ''}
+  Passos: ${(lockedActivity.steps || []).join(' | ')}
+  Entregável: ${lockedActivity.deliverable || ''}
+  Use EXATAMENTE esta atividade na linha do tempo e no retorno.`
+    : '- Escolha e adapte a melhor atividade do Banco Oficial (AT01–AT42) 100% sob medida para este tema.'
+}
 - Se for PRESENCIAL, nunca mencione chat do Google Meet, câmeras fechadas ou salas simultâneas.
 - REGRA DE REALIDADE: Nunca invente estatísticas, percentuais, faturamentos ou cases fictícios atribuindo-os como fatos reais da VIVA.
 
@@ -1212,10 +1394,10 @@ Retorne APENAS JSON válido:
   "executiveSuggestion": "1 dica leve e prática de condução para o facilitador",
   "firstPracticalAction": "1 frase clara com o próximo passo prático que o participante leva desse encontro",
   "contentDeepDive": [
-    { "topic": "Bloco ou tópico técnico 1", "keyPoints": ["ponto concreto 1", "ponto concreto 2"], "practicalExample": "exemplo concreto do dia a dia adequado ao nível ${level}" }
+    { "topic": "Bloco ou tópico aprofundado 1 (incluindo conceito, origem/contexto ou reflexão)", "keyPoints": ["ponto concreto e aprofundado 1", "ponto concreto e aprofundado 2", "reflexão ou critério prático"], "practicalExample": "exemplo concreto do dia a dia adequado ao nível ${level}" }
   ],
   "activity": {
-    "name": "ID ATxx — Nome claro da atividade prática sob medida",
+    "name": "Nome exato da atividade prática",
     "durationMinutes": 35,
     "description": "Explicação clara em 2 frases de como a atividade funciona na prática",
     "preparation": "O que o professor precisa providenciar antes do encontro",
@@ -1229,37 +1411,57 @@ Retorne APENAS JSON válido:
   "timeline": [
     { "label": "Nome do bloco 1", "minutes": 10, "blockType": "abertura", "objective": "Objetivo", "keyAction": "O que acontece na prática" },
     { "label": "Nome do bloco 2", "minutes": 30, "blockType": "conteudo", "objective": "Objetivo", "keyAction": "O que acontece na prática" },
-    { "label": "Nome do bloco 3 (a atividade)", "minutes": 35, "blockType": "atividade", "objective": "Objetivo da prática", "keyAction": "Resumo executável da atividade" },
+    { "label": "Nome do bloco 3 (a atividade exata)", "minutes": 35, "blockType": "atividade", "objective": "Objetivo da prática", "keyAction": "Resumo executável da atividade" },
     { "label": "Nome do bloco 4", "minutes": 15, "blockType": "fechamento", "objective": "Objetivo do fechamento", "keyAction": "Fechamento e próximos passos" }
   ]
 }`;
 
-  const stage1Text = await callGeminiJson(apiKey, stage1Prompt);
+  // Garante que existe um Conteúdo Aprofundado da Aula antes de desenhar os slides
+  const lessonContent =
+    draft.aiLessonContent && draft.aiLessonContent.pillars.length > 0
+      ? draft.aiLessonContent
+      : await generateDeepLessonContentWithGeminiApi(apiKey, draft, blueprint);
+
+  const stage1Text = await callGeminiJson(apiKey, stage1Prompt, false);
   if (!stage1Text) return null;
   const stage1 = JSON.parse(stage1Text);
 
+  // Se o professor já travou uma atividade na Etapa 6, garante sincronia absoluta
+  const finalActivityForStage2 = lockedActivity || stage1.activity;
+  const stage1Synced = { ...stage1, activity: finalActivityForStage2, lessonContent };
+
   // =========================================================================
-  // ETAPA 2 (INVISÍVEL): ROTEIRISTA DE PALCO — Slides Apresentáveis + Fala-Guia
+  // ETAPA 2 (INVISÍVEL): ROTEIRISTA DE PALCO — Slides Variados + Fotos Reais + Fala-Guia
   // =========================================================================
-  const stage2Prompt = `Você é Roteirista de Apresentações Corporativas da VIVA Eventos.
+  const stage2Prompt = `Você é Roteirista Sênior e Diretor de Arte de Apresentações Corporativas da VIVA Eventos.
 
 TOM DE VOZ OBRIGATÓRIO (ANTI-ROBÔ / ANTI-IA):
-- Escreva de forma **descontraída, simples, leve e profissional** — como uma pessoa real da VIVA conversando com colegas inteligentes numa sala.
-- LISTA NEGRA (NUNCA USE): "no mundo atual", "é fundamental", "potencializar", "alavancar", "jornada transformadora", "desbloquear", "ecossistema", "sinergia", "paradigma", "diante desse cenário", "vale ressaltar", "nesse sentido", "excelência operacional", "elevar o patamar", "virar o jogo" ou excesso de exclamações/emojis.
+- Escreva de forma **descontraída, simples, leve e profissional** — como um especialista real da VIVA conduzindo uma conversa inteligente e envolvente.
+- LISTA NEGRA (NUNCA USE): "no mundo atual", "é fundamental", "potencializar", "alavancar", "jornada transformadora", "desbloquear", "ecossistema", "sinergia", "paradigma", "diante desse cenário", "vale ressaltar", "nesse sentido", "excelência operacional", "elevar o patamar", "virar o jogo".
 
 SUA MISSÃO (ETAPA 2 DE 2):
-Transformar o Plano de Aula, o Aprofundamento Técnico e a Atividade Prática abaixo em uma apresentação de **10 a 14 slides REALMENTE APRESENTÁVEIS**, prontos para projetar amanhã de manhã, com **fala-guia completa e natural** do facilitador em "speakerNotes".
+Transformar o CONTEÚDO APROFUNDADO DA AULA e a Atividade Prática abaixo em uma apresentação de **10 a 13 slides MEMORÁVEIS, VISUAIS E VARIADOS**, prontos para projetar amanhã, com **fala-guia completa e natural** do facilitador em "speakerNotes".
 
-REGRAS INEGOCIÁVEIS:
-1. ESTRUTURA 100% LIVRE E SOB MEDIDA: Escolha os layouts e a sequência que realmente fazem sentido para este tema. NÃO force "Jeito antigo vs. Jeito VIVA" se o tema não pedir!
-2. BASTIDOR NUNCA VAI PARA O PALCO: PROIBIDO colocar nos slides palavras do método ("ROMA", "Avatar", "Objeção", "Árvore de Objeções", "Gatilho", "Gancho Situacional", "Debriefing", "Radar de Armadilhas", "Frame", "Mantra" ou códigos "ATxx").
-3. SINCRONIA TOTAL: O slide da prática ("layout": "activity") DEVE apresentar exatamente a atividade definida abaixo (incluindo o comando e os passos claros para o participante).
-4. SLIDES LIMPOS (35 a 55 palavras na tela) + FALA COMPLETA E NATURAL EM "speakerNotes" (5 a 8 frases).
-5. SUGESTÃO DE IMAGEM: Preencha "imageSuggestion" nos slides onde uma foto, print ou gráfico enriqueceria o visual.
-6. REGRA DE REALIDADE: Nunca invente estatísticas, percentuais ou cases fictícios como fatos reais da VIVA.
+REGRAS INEGOCIÁVEIS DE CONTEÚDO E VARIEDADE VISUAL:
+1. USE DE VERDADE O CONTEÚDO APROFUNDADO: Traga para a apresentação a origem/contexto do tema, os pilares explicados de forma inteligente, exemplos concretos e reflexões provocativas — nunca frases genéricas de 1 linha!
+2. VARIE OS LAYOUTS — NUNCA REPITA O MESMO LAYOUT EM 2 SLIDES SEGUIDOS! Use esta paleta de formatos distintos:
+   - "cover": Capa de impacto (só slide 1)
+   - "story_photo": História, origem ou conceito com 1 parágrafo curto bem escrito em "subtitle" + foto editorial real ("imageTheme" obrigatório!)
+   - "big_quote": 1 grande ideia ou reflexão marcante sozinha no centro (ZERO listas/bullets! Apenas "title" forte e "subtitle" curto)
+   - "cards_3": 3 cartões lado a lado usando "steps" (3 itens com title + desc curto) — excelente para pilares ou critérios
+   - "room_question": Slide de respiro/interação com 1 pergunta aberta provocativa para a sala (fundo escuro ou destaque, sem bullets!)
+   - "case_or_dilemma": Exemplo prático real comentado (title + subtitle + highlightBox)
+   - "steps": Sequência prática (use no máximo em 1 ou 2 slides, NUNCA em todos!)
+   - "activity": A atividade prática oficial (use EXATAMENTE a atividade abaixo, nunca invente outra!)
+   - "action_close": Fechamento e próximo passo prático
+3. PROIBIDO SLIDE DE "VS." / "JEITO ANTIGO VS JEITO VIVA".
+4. NÃO FAÇA LISTA EM TODOS OS SLIDES: Pelo menos metade dos slides NÃO deve ter bullets nem barrinhas — use "big_quote", "story_photo", "room_question" e "cards_3"!
+5. SLIDES RESPIRÁVEIS (25 a 50 palavras na tela) + FALA COMPLETA E PROFUNDA EM "speakerNotes" (6 a 9 frases ricas em tom de conversa real).
+6. FOTOS EDITORIAIS REAIS EM 2 A 3 SLIDES (especialmente nos slides "story_photo"): preencha "imageTheme" com EXATAMENTE UM destes códigos: "team_meeting" | "strategy_planning" | "presentation_stage" | "finance_analysis" | "leadership_huddle" | "focus_workspace" | "celebration_event". Nos demais slides, deixe "imageTheme" vazio "".
+7. REGRA DE REALIDADE: Nunca invente estatísticas, percentuais ou cases fictícios como fatos reais da VIVA.
 
-PLANO DE AULA E CONTEÚDO APROFUNDADO (ETAPA 1):
-${JSON.stringify(stage1)}
+CONTEÚDO APROFUNDADO DA AULA, PLANO E ATIVIDADE OFICIAL:
+${JSON.stringify(stage1Synced)}
 
 RESUMO DO CONTEXTO:
 - Programa: ${project.shortName} · Modalidade: ${effectiveModality} · Nível: ${level} · Foco: ${focus}
@@ -1272,73 +1474,102 @@ Retorne APENAS JSON válido:
   "slides": [
     {
       "number": 1,
-      "layout": "cover | hook | roma | contrast | steps | case_or_dilemma | objections | mistakes | activity | action_close",
-      "kicker": "Rótulo curto de palco (ex.: BEM-VINDOS, CONTEXTO, NA PRÁTICA, EXEMPLO, MÃO NA MASSA)",
-      "title": "Título natural, leve e claro para a plateia",
-      "subtitle": "Subtítulo opcional conciso",
-      "bullets": ["opcional: 3 a 4 pontos concretos e bem escritos"],
-      "leftColumn": { "heading": "opcional (só se layout for contrast)", "items": ["item 1", "item 2"] },
-      "rightColumn": { "heading": "opcional (só se layout for contrast)", "items": ["item 1", "item 2"] },
-      "steps": [{ "num": "01", "title": "opcional (layouts steps/activity)", "desc": "explicação prática clara" }],
-      "highlightBox": "opcional: frase de destaque ou pergunta leve para a sala",
-      "imageSuggestion": "opcional: sugestão curta de foto/print/gráfico para este slide",
+      "layout": "cover | story_photo | big_quote | cards_3 | room_question | case_or_dilemma | steps | activity | action_close",
+      "kicker": "Rótulo curto de palco (ex.: BEM-VINDOS, ORIGEM, REFLEXÃO, NA PRÁTICA, PERGUNTA PARA A SALA, EXEMPLO, MÃO NA MASSA)",
+      "title": "Título forte, natural e claro para a plateia",
+      "subtitle": "Parágrafo curto ou subtítulo (essencial em story_photo, big_quote, room_question e case_or_dilemma)",
+      "bullets": ["opcional — use só quando realmente precisar de lista"],
+      "steps": [{ "num": "01", "title": "usado em cards_3, steps ou activity", "desc": "explicação prática clara" }],
+      "highlightBox": "opcional: síntese final ou pergunta de apoio",
+      "imageTheme": "opcional (2 a 3 slides, obrigatório em story_photo): team_meeting | strategy_planning | presentation_stage | finance_analysis | leadership_huddle | focus_workspace | celebration_event",
       "visualBadge": "${project.shortName}",
-      "speakerNotes": "Roteiro completo e natural do que o facilitador deve falar neste slide (5 a 8 frases em tom de conversa real)",
+      "speakerNotes": "Roteiro completo, rico e natural do que o facilitador deve falar neste slide (6 a 9 frases)",
       "minutes": 5
     }
   ]
 }`;
 
-  const stage2Text = await callGeminiJson(apiKey, stage2Prompt);
+  const stage2Text = await callGeminiJson(apiKey, stage2Prompt, true);
   if (!stage2Text) return null;
   const stage2 = JSON.parse(stage2Text);
-  const parsed = { ...stage1, slides: stage2.slides };
+  const parsed = { ...stage1Synced, slides: stage2.slides };
   if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return null;
 
   const validLayouts = new Set([
     'cover',
     'hook',
     'roma',
-    'contrast',
     'steps',
     'case_or_dilemma',
     'objections',
     'mistakes',
     'activity',
     'action_close',
+    'big_quote',
+    'story_photo',
+    'cards_3',
+    'room_question',
   ]);
 
+  const CURATED_SLIDE_PHOTOS: Record<string, string> = {
+    team_meeting:
+      'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=900&q=80',
+    strategy_planning:
+      'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=900&q=80',
+    presentation_stage:
+      'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=900&q=80',
+    finance_analysis:
+      'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=900&q=80',
+    leadership_huddle:
+      'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=80',
+    focus_workspace:
+      'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=900&q=80',
+    celebration_event:
+      'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=900&q=80',
+  };
+
+  let imagesAssigned = 0;
+  const usedThemes = new Set<string>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const normalized: SlideSpec[] = parsed.slides.map((s: any, idx: number) => ({
-    number: idx + 1,
-    layout: validLayouts.has(s.layout) ? s.layout : idx === 0 ? 'cover' : 'steps',
-    kicker: String(s.kicker || project.shortName).toUpperCase(),
-    title: String(s.title || draft.topic || 'Slide'),
-    subtitle: s.subtitle ? String(s.subtitle) : undefined,
-    bullets: Array.isArray(s.bullets) && s.bullets.length > 0 ? s.bullets.map(String) : undefined,
-    leftColumn:
-      s.leftColumn && Array.isArray(s.leftColumn.items)
-        ? { heading: String(s.leftColumn.heading || ''), items: s.leftColumn.items.map(String) }
-        : undefined,
-    rightColumn:
-      s.rightColumn && Array.isArray(s.rightColumn.items)
-        ? { heading: String(s.rightColumn.heading || ''), items: s.rightColumn.items.map(String) }
-        : undefined,
-    steps:
-      Array.isArray(s.steps) && s.steps.length > 0
-        ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          s.steps.map((st: any, si: number) => ({
-            num: String(st.num || `0${si + 1}`),
-            title: String(st.title || ''),
-            desc: String(st.desc || ''),
-          }))
-        : undefined,
-    highlightBox: s.highlightBox ? String(s.highlightBox) : undefined,
-    imageSuggestion: s.imageSuggestion ? String(s.imageSuggestion) : undefined,
-    visualBadge: project.shortName,
-    speakerNotes: String(s.speakerNotes || ''),
-    minutes: Number(s.minutes) || 5,
-  }));
+  const normalized: SlideSpec[] = parsed.slides.map((s: any, idx: number) => {
+    const themeKey = typeof s.imageTheme === 'string' ? s.imageTheme.trim() : '';
+    let generatedImageUrl: string | undefined;
+    if (
+      themeKey &&
+      CURATED_SLIDE_PHOTOS[themeKey] &&
+      !usedThemes.has(themeKey) &&
+      idx > 0 &&
+      s.layout !== 'activity' &&
+      imagesAssigned < 3
+    ) {
+      imagesAssigned += 1;
+      usedThemes.add(themeKey);
+      generatedImageUrl = CURATED_SLIDE_PHOTOS[themeKey];
+    }
+
+    return {
+      number: idx + 1,
+      layout: validLayouts.has(s.layout) ? s.layout : idx === 0 ? 'cover' : 'steps',
+      kicker: String(s.kicker || project.shortName).toUpperCase(),
+      title: String(s.title || draft.topic || 'Slide'),
+      subtitle: s.subtitle ? String(s.subtitle) : undefined,
+      bullets: Array.isArray(s.bullets) && s.bullets.length > 0 ? s.bullets.map(String) : undefined,
+      steps:
+        Array.isArray(s.steps) && s.steps.length > 0
+          ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            s.steps.map((st: any, si: number) => ({
+              num: String(st.num || `0${si + 1}`),
+              title: String(st.title || ''),
+              desc: String(st.desc || ''),
+            }))
+          : undefined,
+      highlightBox: s.highlightBox ? String(s.highlightBox) : undefined,
+      imageUrl: generatedImageUrl,
+      visualBadge: project.shortName,
+      speakerNotes: String(s.speakerNotes || ''),
+      minutes: Number(s.minutes) || 5,
+    };
+  });
 
   const mainFac = draft.facilitators[0]?.name || 'Facilitador(a)';
   const validBlockTypes = new Set(['abertura', 'conteudo', 'atividade', 'fechamento']);
@@ -1356,29 +1587,32 @@ Retorne APENAS JSON válido:
       }))
     : undefined;
 
-  const activity: LessonDraft['aiGeneratedActivity'] = parsed.activity
-    ? {
-        name: String(parsed.activity.name || 'Atividade Prática'),
-        durationMinutes: Math.max(10, Number(parsed.activity.durationMinutes) || 30),
-        description: String(parsed.activity.description || ''),
-        preparation: parsed.activity.preparation ? String(parsed.activity.preparation) : undefined,
-        participantCommand: parsed.activity.participantCommand
-          ? String(parsed.activity.participantCommand)
-          : undefined,
-        readyMaterial: parsed.activity.readyMaterial
-          ? String(parsed.activity.readyMaterial)
-          : undefined,
-        steps: Array.isArray(parsed.activity.steps) ? parsed.activity.steps.map(String) : [],
-        deliverable: String(parsed.activity.deliverable || ''),
-        facilitatorTip: String(parsed.activity.facilitatorTip || ''),
-        debriefingQuestions: Array.isArray(parsed.activity.debriefingQuestions)
-          ? parsed.activity.debriefingQuestions.map(String)
-          : [],
-      }
-    : undefined;
+  const activity: LessonDraft['aiGeneratedActivity'] = lockedActivity
+    ? lockedActivity
+    : parsed.activity
+      ? {
+          name: String(parsed.activity.name || 'Atividade Prática'),
+          durationMinutes: Math.max(10, Number(parsed.activity.durationMinutes) || 30),
+          description: String(parsed.activity.description || ''),
+          preparation: parsed.activity.preparation ? String(parsed.activity.preparation) : undefined,
+          participantCommand: parsed.activity.participantCommand
+            ? String(parsed.activity.participantCommand)
+            : undefined,
+          readyMaterial: parsed.activity.readyMaterial
+            ? String(parsed.activity.readyMaterial)
+            : undefined,
+          steps: Array.isArray(parsed.activity.steps) ? parsed.activity.steps.map(String) : [],
+          deliverable: String(parsed.activity.deliverable || ''),
+          facilitatorTip: String(parsed.activity.facilitatorTip || ''),
+          debriefingQuestions: Array.isArray(parsed.activity.debriefingQuestions)
+            ? parsed.activity.debriefingQuestions.map(String)
+            : [],
+        }
+      : undefined;
 
   return {
     slides: normalized,
+    lessonContent: lessonContent || undefined,
     activity,
     timeline,
     firstPracticalAction: parsed.firstPracticalAction ? String(parsed.firstPracticalAction) : undefined,
@@ -1387,19 +1621,24 @@ Retorne APENAS JSON válido:
 }
 
 /**
- * Aplica alterações cirúrgicas pedidas pelo professor via prompt sobre os slides atuais
- * (sem jogar fora o que já está bom!).
+ * Aplica alterações cirúrgicas pedidas pelo professor via prompt sobre o Plano de Aula,
+ * o Roteiro do Facilitador e/ou os Slides atuais, mantendo tudo sincronizado!
  */
-export async function refineSlidesWithPromptGeminiApi(
+export async function refineAllMaterialsWithPromptGeminiApi(
   apiKey: string,
   draft: LessonDraft,
   currentSlides: SlideSpec[],
-  userInstruction: string
-): Promise<{ slides: SlideSpec[]; summary?: string } | null> {
+  currentTimeline: TimelineBlock[],
+  userInstruction: string,
+  target: 'all' | 'slides' | 'plan' | 'script' = 'all'
+): Promise<{
+  slides: SlideSpec[];
+  timeline?: TimelineBlock[];
+  summary?: string;
+} | null> {
   if (!apiKey.trim() || !userInstruction.trim()) return null;
 
   const project = getProjectConfig(draft.projectId);
-  // Preserva imagens já subidas pelo professor (para não mandar base64 pesado pro prompt)
   const imageMap = new Map<number, string>();
   const lightSlides = currentSlides.map((s) => {
     if (s.imageUrl) imageMap.set(s.number, s.imageUrl);
@@ -1407,27 +1646,39 @@ export async function refineSlidesWithPromptGeminiApi(
     return rest;
   });
 
-  const prompt = `Você é Roteirista de Apresentações da VIVA Eventos (tom descontraído, simples, leve e profissional — zero clichês de IA e zero termos de bastidor como ROMA, Avatar, Objeção, Gatilho ou ATxx nos slides).
+  const targetHint =
+    target === 'plan'
+      ? 'O foco do pedido é o PLANO DE AULA (blocos, tempos e objetivos), mantendo os slides e falas coerentes.'
+      : target === 'script'
+        ? 'O foco do pedido é o ROTEIRO DO FACILITADOR (speakerNotes e condução), mantendo os slides coerentes.'
+        : 'Aplique o pedido nos slides, falas e plano de aula mantendo tudo sincronizado.';
 
-O professor revisou a apresentação atual e pediu EXATAMENTE esta alteração:
+  const prompt = `Você é Designer Instrucional e Roteirista da VIVA Eventos (tom descontraído, simples, leve e profissional — zero clichês de IA, sem slide "Jeito Antigo vs Jeito VIVA").
+
+${targetHint}
+
+PEDIDO EXATO DO PROFESSOR:
 "${userInstruction.trim()}"
 
-APRESENTAÇÃO ATUAL (JSON):
+PLANO DE AULA ATUAL (timeline):
+${JSON.stringify(currentTimeline)}
+
+SLIDES E ROTEIRO ATUAIS (slides + speakerNotes):
 ${JSON.stringify(lightSlides)}
 
 REGRAS:
-1. Aplique fielmente o pedido do professor (editar slides específicos, remover, adicionar, mudar o tom, enxugar texto ou incluir exemplos).
+1. Aplique fielmente o pedido do professor (editar, adicionar, remover, aprofundar com mais contexto/origem/reflexões, mudar tom ou tempos).
 2. PRESERVE intacto tudo o que o professor NÃO pediu para mudar.
-3. Mantenha "speakerNotes" (fala-guia) coerente com cada slide alterado.
-4. Nunca invente estatísticas ou números fictícios como se fossem fatos reais da VIVA.
+3. Nunca invente estatísticas fictícias como fatos reais da VIVA.
 
 Retorne APENAS JSON válido:
 {
   "summary": "Resumo em 1 frase curta do que foi ajustado",
+  "timeline": [ ...array atualizado de blocos com title, minutes, blockType, objective, keyAction... ],
   "slides": [ ...array completo de slides atualizados no mesmo formato... ]
 }`;
 
-  const text = await callGeminiJson(apiKey, prompt);
+  const text = await callGeminiJson(apiKey, prompt, true);
   if (!text) return null;
   const parsed = JSON.parse(text);
   if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return null;
@@ -1436,13 +1687,16 @@ Retorne APENAS JSON válido:
     'cover',
     'hook',
     'roma',
-    'contrast',
     'steps',
     'case_or_dilemma',
     'objections',
     'mistakes',
     'activity',
     'action_close',
+    'big_quote',
+    'story_photo',
+    'cards_3',
+    'room_question',
   ]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1453,14 +1707,6 @@ Retorne APENAS JSON válido:
     title: String(s.title || draft.topic || 'Slide'),
     subtitle: s.subtitle ? String(s.subtitle) : undefined,
     bullets: Array.isArray(s.bullets) && s.bullets.length > 0 ? s.bullets.map(String) : undefined,
-    leftColumn:
-      s.leftColumn && Array.isArray(s.leftColumn.items)
-        ? { heading: String(s.leftColumn.heading || ''), items: s.leftColumn.items.map(String) }
-        : undefined,
-    rightColumn:
-      s.rightColumn && Array.isArray(s.rightColumn.items)
-        ? { heading: String(s.rightColumn.heading || ''), items: s.rightColumn.items.map(String) }
-        : undefined,
     steps:
       Array.isArray(s.steps) && s.steps.length > 0
         ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1471,17 +1717,50 @@ Retorne APENAS JSON válido:
           }))
         : undefined,
     highlightBox: s.highlightBox ? String(s.highlightBox) : undefined,
-    imageSuggestion: s.imageSuggestion ? String(s.imageSuggestion) : undefined,
     imageUrl: imageMap.get(Number(s.number) || idx + 1),
     visualBadge: project.shortName,
     speakerNotes: String(s.speakerNotes || ''),
     minutes: Number(s.minutes) || 5,
   }));
 
+  const mainFac = draft.facilitators[0]?.name || 'Facilitador(a)';
+  const validBlockTypes = new Set(['abertura', 'conteudo', 'atividade', 'fechamento']);
+  const timeline: TimelineBlock[] | undefined = Array.isArray(parsed.timeline)
+    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      parsed.timeline.map((b: any, i: number) => ({
+        id: `ai_tb_${i + 1}`,
+        order: i + 1,
+        title: String(b.title || b.label || `Bloco ${i + 1}`),
+        minutes: Math.max(5, Number(b.minutes) || 15),
+        blockType: validBlockTypes.has(b.blockType) ? b.blockType : 'conteudo',
+        facilitator: mainFac,
+        objective: String(b.objective || ''),
+        keyAction: String(b.keyAction || ''),
+      }))
+    : undefined;
+
   return {
     slides: normalized,
+    timeline,
     summary: parsed.summary ? String(parsed.summary) : undefined,
   };
+}
+
+export async function refineSlidesWithPromptGeminiApi(
+  apiKey: string,
+  draft: LessonDraft,
+  currentSlides: SlideSpec[],
+  userInstruction: string
+): Promise<{ slides: SlideSpec[]; summary?: string } | null> {
+  const res = await refineAllMaterialsWithPromptGeminiApi(
+    apiKey,
+    draft,
+    currentSlides,
+    draft.aiGeneratedTimeline || draft.timelineBlocks || [],
+    userInstruction,
+    'slides'
+  );
+  return res ? { slides: res.slides, summary: res.summary } : null;
 }
 
 export async function enhanceWithGeminiApi(

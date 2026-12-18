@@ -110,6 +110,17 @@ export interface ImprovementSuggestion {
   status: 'pendente' | 'aplicado' | 'descartado';
 }
 
+export interface DeepLessonContent {
+  summary: string;
+  originAndContext: string;
+  pillars: {
+    heading: string;
+    explanation: string;
+    example: string;
+  }[];
+  keyReflections: string[];
+}
+
 export interface LessonDraft {
   isSimulationMode: boolean;
   projectId: ProjectId;
@@ -206,6 +217,7 @@ export interface LessonDraft {
   };
   aiGeneratedTimeline?: TimelineBlock[];
   aiGeneratedFirstAction?: string;
+  aiLessonContent?: DeepLessonContent;
 
   // Fase 4: Caixinhas 9 & 10
   postLessonTranscript: string;
@@ -263,7 +275,11 @@ export interface SlideSpec {
     | 'case_or_dilemma'
     | 'mistakes'
     | 'activity'
-    | 'action_close';
+    | 'action_close'
+    | 'big_quote'
+    | 'story_photo'
+    | 'cards_3'
+    | 'room_question';
   kicker: string;
   title: string;
   subtitle?: string;
