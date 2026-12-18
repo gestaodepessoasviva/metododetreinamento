@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { VivaLogoMark } from './VivaLogoMark';
 
 export const ADMIN_EMAILS = ['gestaodepessoas@vivaeventos.com.br'];
 
@@ -115,10 +116,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F5] px-5 py-10">
       <div className="w-full max-w-md rounded-3xl border border-black/8 bg-white p-7 shadow-sm sm:p-9">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#1A1A1A] font-display text-base font-black text-[#FC5B00] shadow-xs">
-            V
-          </span>
+        <div className="flex items-center gap-2.5">
+          <VivaLogoMark className="h-10 w-10 shrink-0" variant="onLight" />
           <div className="leading-tight">
             <div className="font-display text-base font-extrabold tracking-tight text-[#1A1A1A]">
               VIVA Eventos

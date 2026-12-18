@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { RotateCcw, KeyRound, ChevronDown, LogOut } from 'lucide-react';
 import { GeneratedBlueprint } from '../types/viva';
 import { UserSession } from './LoginScreen';
+import { VivaLogoMark } from './VivaLogoMark';
 
 interface AppHeaderProps {
   screen: 'projects' | 'overview' | 'step';
@@ -37,15 +38,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <header className="sticky top-0 z-30 border-b border-black/6 bg-[#FAF8F5]/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-5 py-4 sm:px-10">
-        {/* Marca VIVA */}
+        {/* Marca VIVA oficial (Brandbook: símbolo sobre fundo claro) */}
         <button
           type="button"
           onClick={onGoProjects}
-          className="flex cursor-pointer items-center gap-3 text-left transition hover:opacity-85"
+          className="flex cursor-pointer items-center gap-2.5 text-left transition hover:opacity-85"
         >
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#1A1A1A] font-display text-sm font-black text-[#FC5B00] shadow-xs">
-            V
-          </span>
+          <VivaLogoMark className="h-9 w-9 shrink-0" variant="onLight" />
           <div className="leading-tight">
             <div className="font-display text-sm font-extrabold tracking-tight text-[#1A1A1A]">
               VIVA Eventos
